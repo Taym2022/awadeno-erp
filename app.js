@@ -1,0 +1,2745 @@
+/* =========================================================
+   AWADENO ERP - COMPLETE INTEGRATED MODULE BUNDLE (v12 - STRICT AUTH + AUDIT)
+   =========================================================
+   ✔ Strict Password & Email Verification via Supabase Auth
+   ✔ Bilingual Support (Arabic RTL & English LTR)
+   ✔ Sky Light Theme (نهاري لون سماوي) & Deep Blue Dark Theme (ليلي أزرق غامق)
+   ✔ Warehouses Coding & Management inside Inventory (تكويد المخازن)
+   ✔ Full Document Cycles (No Duplication):
+     - Inventory Cycle & Stock Vouchers (IN, OUT, DEPT_RETURN)
+     - Purchases Cycle (PURCHASE_REQ, PURCHASE_ORDER, PURCHASE, PURCHASE_RETURN)
+     - Sales Cycle (QUOTATION, SALES_ORDER, SALE, SALES_RETURN)
+     - Unified Cash Receipt & Cash Payment Vouchers linked directly to GL Accounts
+   ✔ Fast Searchable GL Account Selector (بحث سريع باسم الحساب أو الكود via <datalist>)
+   ✔ Manual & Automatic IFRS Journal Entries + Full Edit & Delete on Records
+   ✔ Roles & Permissions (RBAC) + Role-Change Audit Log + Excel Export + Supabase Sync
+   ========================================================= */
+
+   'use strict';
+
+   import { supabase as supabaseClient } from './supabaseClient.js';
+   
+   const VALUATION_POLICY = {
+     method: 'WEIGHTED_AVERAGE',
+     costDecimals: 4,
+     valueDecimals: 2
+   };
+   
+   const STORAGE_KEYS = {
+     accounts: 'awadeno_gl_accounts_v9',
+     entries: 'awadeno_gl_entries_v9',
+     vouchers: 'awadeno_cash_vouchers_v9',
+     warehouses: 'awadeno_warehouses_v9',
+     items: 'awadeno_items_v9',
+     entities: 'awadeno_entities_v9',
+     transactions: 'awadeno_transactions_v9',
+     session: 'awadeno_session_v9',
+     users: 'awadeno_users_v10',
+     audit: 'awadeno_role_audit_v11'
+   };
+   
+   const DEFAULT_COA = [
+     { code: '1101', name_ar: 'الخزينة الرئيسية', name_en: 'Main Cash Treasury', category: 'ASSET', sub_category: 'CURRENT_ASSET', cash_flow_type: 'CASH', normal_balance: 'DEBIT', opening_balance: 0, is_cash_bank: true },
+     { code: '1102', name_ar: 'البنك الأهلي / الحساب الجاري', name_en: 'Bank Current Account', category: 'ASSET', sub_category: 'CURRENT_ASSET', cash_flow_type: 'CASH', normal_balance: 'DEBIT', opening_balance: 0, is_cash_bank: true },
+     { code: '1103', name_ar: 'العملاء (المدينون)', name_en: 'Accounts Receivable', category: 'ASSET', sub_category: 'CURRENT_ASSET', cash_flow_type: 'OPERATING', normal_balance: 'DEBIT', opening_balance: 0, is_cash_bank: false },
+     { code: '1104', name_ar: 'المخزون السلعي (IAS 2)', name_en: 'Inventory', category: 'ASSET', sub_category: 'CURRENT_ASSET', cash_flow_type: 'OPERATING', normal_balance: 'DEBIT', opening_balance: 0, is_cash_bank: false },
+     { code: '1105', name_ar: 'ضريبة القيمة المضافة - مدخلات', name_en: 'VAT Input', category: 'ASSET', sub_category: 'CURRENT_ASSET', cash_flow_type: 'OPERATING', normal_balance: 'DEBIT', opening_balance: 0, is_cash_bank: false },
+     { code: '1106', name_ar: 'عهد وسلف الموظفين', name_en: 'Employee Advances & Petty Cash', category: 'ASSET', sub_category: 'CURRENT_ASSET', cash_flow_type: 'OPERATING', normal_balance: 'DEBIT', opening_balance: 0, is_cash_bank: false },
+     { code: '1201', name_ar: 'الأصول الثابتة (آلات ومعدات وأثاث)', name_en: 'Property, Plant & Equipment', category: 'ASSET', sub_category: 'NON_CURRENT_ASSET', cash_flow_type: 'INVESTING', normal_balance: 'DEBIT', opening_balance: 0, is_cash_bank: false },
+     { code: '1202', name_ar: 'استثمارات مالية طويلة الأجل', name_en: 'Long-Term Investments', category: 'ASSET', sub_category: 'NON_CURRENT_ASSET', cash_flow_type: 'INVESTING', normal_balance: 'DEBIT', opening_balance: 0, is_cash_bank: false },
+     { code: '2101', name_ar: 'الموردون (الدائنون)', name_en: 'Accounts Payable', category: 'LIABILITY', sub_category: 'CURRENT_LIABILITY', cash_flow_type: 'OPERATING', normal_balance: 'CREDIT', opening_balance: 0, is_cash_bank: false },
+     { code: '2102', name_ar: 'ضريبة القيمة المضافة - مخرجات', name_en: 'VAT Output', category: 'LIABILITY', sub_category: 'CURRENT_LIABILITY', cash_flow_type: 'OPERATING', normal_balance: 'CREDIT', opening_balance: 0, is_cash_bank: false },
+     { code: '2103', name_ar: 'ضريبة الأرباح التجارية والصناعية (تحت التسوية)', name_en: 'Commercial Profit Tax Payable', category: 'LIABILITY', sub_category: 'CURRENT_LIABILITY', cash_flow_type: 'OPERATING', normal_balance: 'CREDIT', opening_balance: 0, is_cash_bank: false },
+     { code: '2201', name_ar: 'قروض وتسهيلات بنكية', name_en: 'Bank Loans & Credit Facilities', category: 'LIABILITY', sub_category: 'NON_CURRENT_LIABILITY', cash_flow_type: 'FINANCING', normal_balance: 'CREDIT', opening_balance: 0, is_cash_bank: false },
+     { code: '3101', name_ar: 'رأس المال المدفوع', name_en: 'Paid-in Capital', category: 'EQUITY', sub_category: 'EQUITY', cash_flow_type: 'FINANCING', normal_balance: 'CREDIT', opening_balance: 0, is_cash_bank: false },
+     { code: '3102', name_ar: 'جاري الشركاء / توزيعات الأرباح', name_en: 'Shareholders Current / Dividends', category: 'EQUITY', sub_category: 'EQUITY', cash_flow_type: 'FINANCING', normal_balance: 'CREDIT', opening_balance: 0, is_cash_bank: false },
+     { code: '3103', name_ar: 'الأرباح المحتجزة (المرحلة)', name_en: 'Retained Earnings', category: 'EQUITY', sub_category: 'EQUITY', cash_flow_type: 'OPERATING', normal_balance: 'CREDIT', opening_balance: 0, is_cash_bank: false },
+     { code: '4101', name_ar: 'إيرادات المبيعات', name_en: 'Sales Revenue', category: 'REVENUE', sub_category: 'OPERATING_REV', cash_flow_type: 'OPERATING', normal_balance: 'CREDIT', opening_balance: 0, is_cash_bank: false },
+     { code: '4102', name_ar: 'مردودات المبيعات', name_en: 'Sales Returns', category: 'REVENUE', sub_category: 'OPERATING_REV', cash_flow_type: 'OPERATING', normal_balance: 'DEBIT', opening_balance: 0, is_cash_bank: false },
+     { code: '4103', name_ar: 'خصم مكتسب', name_en: 'Purchase Discounts Earned', category: 'REVENUE', sub_category: 'OTHER_REV', cash_flow_type: 'OPERATING', normal_balance: 'CREDIT', opening_balance: 0, is_cash_bank: false },
+     { code: '4104', name_ar: 'إيرادات أخرى متنوعة', name_en: 'Other Miscellaneous Income', category: 'REVENUE', sub_category: 'OTHER_REV', cash_flow_type: 'OPERATING', normal_balance: 'CREDIT', opening_balance: 0, is_cash_bank: false },
+     { code: '5101', name_ar: 'تكلفة البضاعة المباعة (COGS)', name_en: 'Cost of Goods Sold', category: 'EXPENSE', sub_category: 'COGS', cash_flow_type: 'OPERATING', normal_balance: 'DEBIT', opening_balance: 0, is_cash_bank: false },
+     { code: '5102', name_ar: 'خصم مسموح به', name_en: 'Sales Discounts Allowed', category: 'EXPENSE', sub_category: 'OPERATING_EXP', cash_flow_type: 'OPERATING', normal_balance: 'DEBIT', opening_balance: 0, is_cash_bank: false },
+     { code: '5103', name_ar: 'مصروفات عمومية وإدارية', name_en: 'General & Admin Expenses', category: 'EXPENSE', sub_category: 'OPERATING_EXP', cash_flow_type: 'OPERATING', normal_balance: 'DEBIT', opening_balance: 0, is_cash_bank: false },
+     { code: '5104', name_ar: 'مصروفات بيع وتوزيع', name_en: 'Selling & Distribution Expenses', category: 'EXPENSE', sub_category: 'OPERATING_EXP', cash_flow_type: 'OPERATING', normal_balance: 'DEBIT', opening_balance: 0, is_cash_bank: false }
+   ];
+   
+   function safeGetStorage(key, fallback) {
+     try {
+       const raw = localStorage.getItem(key);
+       return raw ? JSON.parse(raw) : fallback;
+     } catch (_) {
+       return fallback;
+     }
+   }
+   
+   function safeSetStorage(key, value) {
+     try {
+       localStorage.setItem(key, JSON.stringify(value));
+     } catch (_) {}
+   }
+   
+   const AWADENO = {
+     user: null,
+     loginError: '',
+     currentTab: 'dashboard',
+     sidebarOpen: typeof window !== 'undefined' ? window.innerWidth > 768 : true,
+     subTabs: {
+       accounts: 'coa',
+       treasury: 'vouchers',
+       partners: 'ALL',
+       sales: 'ALL',
+       purchases: 'ALL',
+       inventory: 'balances',
+       reports: 'hub'
+     },
+     lang: safeGetStorage('awadeno_lang_v9', 'ar'),
+     theme: safeGetStorage('awadeno_theme_v9', 'dark'),
+     warehouses: [],
+     items: [],
+     entities: [],
+     transactions: [],
+     accounts: [],
+     journalEntries: [],
+     cashVouchers: [],
+     systemUsers: [],
+     roleAuditLog: [],
+     statementFilters: {
+       accountCode: '1101',
+       fromDate: new Date(new Date().getFullYear(), new Date().getMonth(), 1).toISOString().slice(0, 10),
+       toDate: new Date().toISOString().slice(0, 10)
+     },
+     cashFlowFilters: {
+       fromDate: new Date(new Date().getFullYear(), new Date().getMonth(), 1).toISOString().slice(0, 10),
+       toDate: new Date().toISOString().slice(0, 10)
+     },
+     itemCardFilters: { itemId: '' },
+     syncStatus: { enabled: Boolean(supabaseClient), state: 'LOCAL', lastSyncAt: null, message: '' }
+   };
+   
+   const MODULES = [
+     { id: 'dashboard', icon: '📊', ar: 'لوحة المؤشرات والتحليل البياني', en: 'Dashboard & Analytics' },
+     { id: 'accounts', icon: '📒', ar: 'الحسابات والقيود والقوائم', en: 'GL, Journals & Statements' },
+     { id: 'treasury', icon: '🏦', ar: 'الخزينة والبنوك (السندات)', en: 'Cash & Banking Vouchers' },
+     { id: 'sales', icon: '🧾', ar: 'دورة المبيعات', en: 'Sales Cycle' },
+     { id: 'purchases', icon: '🛍️', ar: 'دورة المشتريات', en: 'Purchases Cycle' },
+     { id: 'inventory', icon: '📦', ar: 'الدورة المخزنية والمخازن', en: 'Inventory Cycle & Warehouses' },
+     { id: 'partners', icon: '🤝', ar: 'العملاء والموردون', en: 'Partners Directory' },
+     { id: 'tax', icon: '🏛️', ar: 'الضرائب والفوترة', en: 'Tax & VAT Reconciliation' },
+     { id: 'reports', icon: '📈', ar: 'مركز التقارير الموحد', en: 'Unified Reports Center' },
+     { id: 'settings', icon: '⚙️', ar: 'إعدادات النظام والنسخ', en: 'Settings & Backup' }
+   ];
+   
+   const DOC_TYPES = {
+     QUOTATION:       { domain: 'SALES', effect: 0,  ar: 'عرض سعر', en: 'Sales Quotation' },
+     SALES_ORDER:     { domain: 'SALES', effect: 0,  ar: 'أمر بيع', en: 'Sales Order' },
+     SALE:            { domain: 'SALES', effect: -1, ar: 'فاتورة مبيعات (-)', en: 'Sales Invoice (-)' },
+     SALES_RETURN:    { domain: 'SALES', effect: 1,  ar: 'مردود مبيعات (+)', en: 'Sales Return (+)' },
+     PURCHASE_REQ:    { domain: 'PURCHASES', effect: 0,  ar: 'طلب شراء', en: 'Purchase Requisition' },
+     PURCHASE_ORDER:  { domain: 'PURCHASES', effect: 0,  ar: 'أمر توريد', en: 'Purchase Order' },
+     PURCHASE:        { domain: 'PURCHASES', effect: 1,  ar: 'فاتورة مشتريات (+)', en: 'Purchase Invoice (+)' },
+     PURCHASE_RETURN: { domain: 'PURCHASES', effect: -1, ar: 'مردود مشتريات (-)', en: 'Purchase Return (-)' },
+     IN:              { domain: 'INVENTORY', effect: 1,  ar: 'إذن إضافة مخزنية (+)', en: 'Stock In Voucher (+)' },
+     OUT:             { domain: 'INVENTORY', effect: -1, ar: 'إذن صرف مخزني (-)', en: 'Stock Out Voucher (-)' },
+     DEPT_RETURN:     { domain: 'INVENTORY', effect: 1,  ar: 'مرتجع من الأقسام (+)', en: 'Department Return (+)' }
+   };
+   
+   function getDocMeta(code) {
+     const norm = String(code || '').toUpperCase();
+     return DOC_TYPES[norm] || { domain: 'OTHER', effect: 0, ar: norm, en: norm };
+   }
+   
+   const dict = {
+     ar: {
+       loginTitle: 'تسجيل الدخول إلى نظام AWADENO ERP',
+       loginSub: 'نظام محاسبي وإداري متكامل بمعايير IFRS',
+       emailLabel: 'البريد الإلكتروني',
+       passLabel: 'كلمة المرور',
+       loginBtn: 'تسجيل الدخول',
+       logoutBtn: 'تسجيل الخروج',
+       confirmLogout: 'هل تريد تسجيل الخروج من النظام؟',
+       skyTheme: 'نهاري سماوي',
+       darkTheme: 'ليلي أزرق غامق',
+       saveBtn: 'حفظ واعتماد',
+       cancelBtn: 'إلغاء',
+       editBtn: '✏️ تعديل',
+       deleteBtn: '🗑️ حذف',
+       searchAccPlaceholder: 'ابحث بكود الحساب أو اسمه (مثال: 1101 أو الخزينة)...',
+       missingCreds: 'يرجى إدخال البريد الإلكتروني وكلمة المرور.'
+     },
+     en: {
+       loginTitle: 'Sign In to AWADENO ERP',
+       loginSub: 'Integrated IFRS Accounting & ERP Suite',
+       emailLabel: 'Email Address',
+       passLabel: 'Password',
+       loginBtn: 'Sign In',
+       logoutBtn: 'Logout',
+       confirmLogout: 'Are you sure you want to log out?',
+       skyTheme: 'Sky Light',
+       darkTheme: 'Deep Blue Dark',
+       saveBtn: 'Save & Post',
+       cancelBtn: 'Cancel',
+       editBtn: '✏️ Edit',
+       deleteBtn: '🗑️ Delete',
+       searchAccPlaceholder: 'Search by account code or name (e.g. 1101 or Cash)...',
+       missingCreds: 'Please enter email and password.'
+     }
+   };
+   
+   const $ = (id) => document.getElementById(id);
+   const t = (key) => dict[AWADENO.lang]?.[key] ?? key;
+   
+   function fmtNum(n, dec = 2) {
+     const val = Number(n || 0);
+     return val.toLocaleString(AWADENO.lang === 'ar' ? 'ar-EG' : 'en-US', {
+       minimumFractionDigits: dec,
+       maximumFractionDigits: dec
+     });
+   }
+   
+   function escHtml(str) {
+     return String(str ?? '')
+       .replace(/&/g, '&amp;')
+       .replace(/</g, '&lt;')
+       .replace(/>/g, '&gt;')
+       .replace(/"/g, '&quot;');
+   }
+   
+   function uid(prefix = 'ID') {
+     return `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 6).toUpperCase()}`;
+   }
+   
+   function getAccountName(code) {
+     const acc = AWADENO.accounts.find((a) => String(a.code) === String(code));
+     if (!acc) return code || '-';
+     return `${acc.code} - ${AWADENO.lang === 'ar' ? acc.name_ar : acc.name_en}`;
+   }
+   
+   function isCashAccount(code) {
+     const acc = AWADENO.accounts.find((a) => String(a.code) === String(code));
+     if (!acc) return false;
+     return Boolean(acc.is_cash_bank || acc.cash_flow_type === 'CASH' || String(acc.code).startsWith('1101') || String(acc.code).startsWith('1102'));
+   }
+   
+   /* =========================================================
+      AUTH / LOGIN & LOGOUT (STRICT SUPABASE AUTHENTICATION)
+      ========================================================= */
+   
+   function loadSession() {
+     const saved = safeGetStorage(STORAGE_KEYS.session, null);
+     if (saved && typeof saved === 'object') {
+       AWADENO.user = saved;
+     }
+   }
+   
+   async function executeLoginNow(email, password) {
+     const cleanEmail = String(email || '').trim();
+     const cleanPass = String(password || '').trim();
+     if (!cleanEmail || !cleanPass) {
+       AWADENO.loginError = t('missingCreds');
+       renderApp();
+       return;
+     }
+   
+     if (!supabaseClient?.auth?.signInWithPassword) {
+       AWADENO.loginError = AWADENO.lang === 'ar'
+         ? 'خدمة المصادقة السحابية غير متاحة.'
+         : 'Authentication service is unavailable.';
+       renderApp();
+       return;
+     }
+   
+     try {
+       const { data, error } = await supabaseClient.auth.signInWithPassword({
+         email: cleanEmail,
+         password: cleanPass
+       });
+   
+       if (error || !data?.user) {
+         AWADENO.loginError = AWADENO.lang === 'ar'
+           ? 'البريد الإلكتروني أو كلمة المرور غير صحيحة.'
+           : 'Invalid email or password.';
+         renderApp();
+         return;
+       }
+   
+       AWADENO.loginError = '';
+       AWADENO.user = {
+         email: data.user.email || cleanEmail,
+         name: (data.user.email || cleanEmail).split('@')[0] || 'AWADENO User',
+         loggedInAt: new Date().toISOString()
+       };
+       safeSetStorage(STORAGE_KEYS.session, AWADENO.user);
+       renderApp();
+     } catch (_) {
+       AWADENO.loginError = AWADENO.lang === 'ar'
+         ? 'حدث خطأ أثناء التحقق من بيانات الدخول.'
+         : 'Error occurred while verifying credentials.';
+       renderApp();
+     }
+   }
+   
+   window.performLogin = function (email, password) {
+     executeLoginNow(email, password);
+   };
+   
+   window.performLogout = function () {
+     if (!confirm(t('confirmLogout'))) return;
+     try {
+       if (supabaseClient?.auth?.signOut) {
+         supabaseClient.auth.signOut().catch(() => {});
+       }
+     } catch (_) {}
+     AWADENO.user = null;
+     try { localStorage.removeItem(STORAGE_KEYS.session); } catch (_) {}
+     renderApp();
+   };
+   
+   function renderLoginScreen() {
+     const isSky = AWADENO.theme === 'sky';
+     return `
+       <div style="min-height:100vh;display:flex;align-items:center;justify-content:center;padding:18px;">
+         <div class="aw-card" style="width:100%;max-width:420px;padding:24px;">
+           <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:16px;gap:8px;">
+             <button type="button" data-aw-action="toggle-theme" class="aw-btn-sm">${isSky ? '🌙 ' + t('darkTheme') : '☀️ ' + t('skyTheme')}</button>
+             <button type="button" data-aw-action="toggle-lang" class="aw-btn-sm">${AWADENO.lang === 'ar' ? 'English' : 'العربية'}</button>
+           </div>
+           <div style="text-align:center;margin-bottom:18px;">
+             <div style="font-size:1.5rem;font-weight:800;color:var(--accent);">AWADENO ERP</div>
+             <h2 style="margin:6px 0 4px 0;font-size:1.12rem;">${t('loginTitle')}</h2>
+             <p style="margin:0;opacity:0.75;font-size:0.84rem;">${t('loginSub')}</p>
+           </div>
+           ${AWADENO.loginError ? `<div style="background:rgba(239,68,68,0.15);color:#ef4444;padding:9px 12px;border-radius:8px;margin-bottom:12px;font-size:0.84rem;font-weight:600;">${escHtml(AWADENO.loginError)}</div>` : ''}
+           <form id="aw-login-form" style="display:grid;gap:12px;">
+             <div>
+               <label for="login-email" style="display:block;font-size:0.83rem;margin-bottom:4px;">${t('emailLabel')}</label>
+               <input id="login-email" name="email" type="email" class="aw-input" placeholder="admin@awadeno.local" />
+             </div>
+             <div>
+               <label for="login-pass" style="display:block;font-size:0.83rem;margin-bottom:4px;">${t('passLabel')}</label>
+               <input id="login-pass" name="password" type="password" class="aw-input" placeholder="••••••••" />
+             </div>
+             <button id="login-submit-btn" type="submit" class="aw-btn aw-btn-primary" style="width:100%;padding:11px;margin-top:4px;">
+               🔐 ${t('loginBtn')}
+             </button>
+           </form>
+         </div>
+       </div>
+     `;
+   }
+   
+   function bindLoginEvents() {
+     const form = $('aw-login-form');
+     const emailEl = $('login-email');
+     const passEl = $('login-pass');
+     const btnEl = $('login-submit-btn');
+   
+     if (form) {
+       form.addEventListener('submit', (e) => {
+         e.preventDefault();
+         executeLoginNow(emailEl ? emailEl.value : '', passEl ? passEl.value : '');
+       });
+     }
+     if (btnEl) {
+       btnEl.addEventListener('click', (e) => {
+         e.preventDefault();
+         executeLoginNow(emailEl ? emailEl.value : '', passEl ? passEl.value : '');
+       });
+     }
+   }
+   
+   /* =========================================================
+      SEARCHABLE ACCOUNT SELECTOR (CODE OR NAME)
+      ========================================================= */
+   
+   function renderAccountSearchInput(inputId, defaultCode = '', labelText = '') {
+     const listId = `${inputId}-datalist`;
+     const optionsHtml = [...AWADENO.accounts]
+       .sort((a, b) => a.code.localeCompare(b.code))
+       .map((acc) => `<option value="${escHtml(acc.code)} — ${escHtml(AWADENO.lang === 'ar' ? acc.name_ar : acc.name_en)}"></option>`)
+       .join('');
+   
+     const initialAcc = AWADENO.accounts.find((a) => String(a.code) === String(defaultCode));
+     const initialDisplay = initialAcc
+       ? `${initialAcc.code} — ${AWADENO.lang === 'ar' ? initialAcc.name_ar : initialAcc.name_en}`
+       : '';
+   
+     return `
+       <div>
+         ${labelText ? `<label style="display:block;font-size:0.84rem;margin-bottom:4px;">${labelText}</label>` : ''}
+         <input id="${inputId}" list="${listId}" class="aw-input" value="${escHtml(initialDisplay)}" placeholder="${t('searchAccPlaceholder')}" autocomplete="off" />
+         <datalist id="${listId}">${optionsHtml}</datalist>
+       </div>
+     `;
+   }
+   
+   function extractAccountCodeFromInput(rawValue) {
+     const str = String(rawValue || '').trim();
+     if (!str) return '';
+     const match = str.match(/^([A-Za-z0-9._-]+)/);
+     const candidate = match ? match[1] : str;
+     const found = AWADENO.accounts.find((a) => String(a.code).toLowerCase() === candidate.toLowerCase());
+     if (found) return String(found.code);
+     const byName = AWADENO.accounts.find((a) =>
+       str.includes(a.name_ar) || str.toLowerCase().includes(String(a.name_en || '').toLowerCase())
+     );
+     return byName ? String(byName.code) : candidate;
+   }
+   
+   /* =========================================================
+      EXCEL EXPORT ENGINE
+      ========================================================= */
+   
+   function sanitizeCellForSpreadsheet(val) {
+     if (val === null || val === undefined) return '';
+     const str = String(val);
+     if (/^[=+\-@\t\r]/.test(str)) return `'${str}`;
+     return str;
+   }
+   
+   window.exportToExcelSheet = function (filePrefix, sheetTitle, headers, rows) {
+     if (!Array.isArray(headers) || !Array.isArray(rows)) return;
+     const isRtl = AWADENO.lang !== 'en';
+     const safeSheetName = String(sheetTitle || 'AWADENO_Export').replace(/[\\/?*[\]:]/g, '_').slice(0, 31);
+   
+     const xmlEsc = (v) =>
+       sanitizeCellForSpreadsheet(v)
+         .replace(/&/g, '&amp;')
+         .replace(/</g, '&lt;')
+         .replace(/>/g, '&gt;')
+         .replace(/"/g, '&quot;');
+   
+     const headerCellsXml = headers
+       .map((h) => `<Cell ss:StyleID="HeaderStyle"><Data ss:Type="String">${xmlEsc(h)}</Data></Cell>`)
+       .join('');
+   
+     const dataRowsXml = rows
+       .map((row) => {
+         const cells = row
+           .map((cell) => {
+             if (typeof cell === 'number' && Number.isFinite(cell)) {
+               return `<Cell ss:StyleID="NumStyle"><Data ss:Type="Number">${cell}</Data></Cell>`;
+             }
+             return `<Cell ss:StyleID="DataStyle"><Data ss:Type="String">${xmlEsc(cell)}</Data></Cell>`;
+           })
+           .join('');
+         return `<Row>${cells}</Row>`;
+       })
+       .join('');
+   
+     const workbookXml = `<?xml version="1.0" encoding="UTF-8"?>
+   <?mso-application progid="Excel.Sheet"?>
+   <Workbook xmlns="urn:schemas-microsoft-com:office:spreadsheet"
+     xmlns:o="urn:schemas-microsoft-com:office:office"
+     xmlns:x="urn:schemas-microsoft-com:office:excel"
+     xmlns:ss="urn:schemas-microsoft-com:office:spreadsheet"
+     xmlns:html="http://www.w3.org/TR/REC-html40">
+     <Styles>
+       <Style ss:ID="Default" ss:Name="Normal">
+         <Alignment ss:Vertical="Center" ss:Horizontal="${isRtl ? 'Right' : 'Left'}"/>
+         <Font ss:FontName="Calibri" ss:Size="11"/>
+       </Style>
+       <Style ss:ID="HeaderStyle">
+         <Alignment ss:Vertical="Center" ss:Horizontal="${isRtl ? 'Right' : 'Left'}"/>
+         <Font ss:FontName="Calibri" ss:Size="11" ss:Bold="1" ss:Color="#FFFFFF"/>
+         <Interior ss:Color="#1E3A8A" ss:Pattern="Solid"/>
+         <Borders><Border ss:Position="Bottom" ss:LineStyle="Continuous" ss:Weight="2" ss:Color="#38BDF8"/></Borders>
+       </Style>
+       <Style ss:ID="DataStyle">
+         <Alignment ss:Vertical="Center" ss:Horizontal="${isRtl ? 'Right' : 'Left'}"/>
+         <Font ss:FontName="Calibri" ss:Size="11"/>
+         <Borders><Border ss:Position="Bottom" ss:LineStyle="Continuous" ss:Weight="1" ss:Color="#E2E8F0"/></Borders>
+       </Style>
+       <Style ss:ID="NumStyle">
+         <Alignment ss:Vertical="Center" ss:Horizontal="Right"/>
+         <Font ss:FontName="Calibri" ss:Size="11"/>
+         <NumberFormat ss:Format="#,##0.00"/>
+         <Borders><Border ss:Position="Bottom" ss:LineStyle="Continuous" ss:Weight="1" ss:Color="#E2E8F0"/></Borders>
+       </Style>
+     </Styles>
+     <Worksheet ss:Name="${xmlEsc(safeSheetName)}" ss:RightToLeft="${isRtl ? '1' : '0'}">
+       <Table>
+         <Row ss:Height="26">${headerCellsXml}</Row>
+         ${dataRowsXml}
+       </Table>
+     </Worksheet>
+   </Workbook>`;
+   
+     const blob = new Blob([workbookXml], { type: 'application/vnd.ms-excel;charset=utf-8;' });
+     const url = URL.createObjectURL(blob);
+     const a = document.createElement('a');
+     a.href = url;
+     a.download = `${filePrefix}_${new Date().toISOString().slice(0, 10)}.xls`;
+     document.body.appendChild(a);
+     a.click();
+     document.body.removeChild(a);
+     URL.revokeObjectURL(url);
+   };
+   
+   /* =========================================================
+      PERSISTENCE & SUPABASE SYNC
+      ========================================================= */
+   
+   function loadLocalData() {
+     const savedAcc = safeGetStorage(STORAGE_KEYS.accounts, null);
+     AWADENO.accounts = Array.isArray(savedAcc) && savedAcc.length ? savedAcc : structuredClone(DEFAULT_COA);
+     AWADENO.journalEntries = safeGetStorage(STORAGE_KEYS.entries, []);
+     AWADENO.cashVouchers = safeGetStorage(STORAGE_KEYS.vouchers, []);
+     AWADENO.warehouses = safeGetStorage(STORAGE_KEYS.warehouses, [
+       { id: 'WH-01', code: 'WH-01', name: 'المخزن الرئيسي', location: 'القاهرة' }
+     ]);
+     AWADENO.items = safeGetStorage(STORAGE_KEYS.items, []);
+     AWADENO.entities = safeGetStorage(STORAGE_KEYS.entities, []);
+     AWADENO.transactions = safeGetStorage(STORAGE_KEYS.transactions, []);
+     if (AWADENO.items.length && !AWADENO.itemCardFilters.itemId) {
+       AWADENO.itemCardFilters.itemId = AWADENO.items[0].id;
+     }
+   }
+   
+   function persistAllData() {
+     safeSetStorage(STORAGE_KEYS.accounts, AWADENO.accounts);
+     safeSetStorage(STORAGE_KEYS.entries, AWADENO.journalEntries);
+     safeSetStorage(STORAGE_KEYS.vouchers, AWADENO.cashVouchers);
+     safeSetStorage(STORAGE_KEYS.warehouses, AWADENO.warehouses);
+     safeSetStorage(STORAGE_KEYS.items, AWADENO.items);
+     safeSetStorage(STORAGE_KEYS.entities, AWADENO.entities);
+     safeSetStorage(STORAGE_KEYS.transactions, AWADENO.transactions);
+     pushSnapshotToSupabase(false);
+   }
+   
+   window.pushSnapshotToSupabase = async function (showAlert = false) {
+     if (showAlert && !guardAction('sync', 'المزامنة السحابية')) return;
+     if (!supabaseClient || typeof supabaseClient.from !== 'function') {
+       AWADENO.syncStatus.state = 'LOCAL';
+       AWADENO.syncStatus.message = 'وضع محلي فقط';
+       return;
+     }
+     AWADENO.syncStatus.state = 'SYNCING';
+     try {
+       const { error } = await supabaseClient.from('awadeno_erp_state').upsert({
+         id: 'default_workspace',
+         updated_at: new Date().toISOString(),
+         payload: {
+           accounts: AWADENO.accounts,
+           journalEntries: AWADENO.journalEntries,
+           cashVouchers: AWADENO.cashVouchers,
+           warehouses: AWADENO.warehouses,
+           items: AWADENO.items,
+           entities: AWADENO.entities,
+           transactions: AWADENO.transactions
+         }
+       }, { onConflict: 'id' });
+   
+       if (error) {
+         AWADENO.syncStatus.state = 'LOCAL';
+         AWADENO.syncStatus.message = error.message;
+         if (showAlert) alert('تنبيه: ' + error.message);
+       } else {
+         AWADENO.syncStatus.state = 'SYNCED';
+         AWADENO.syncStatus.lastSyncAt = new Date().toLocaleTimeString();
+         AWADENO.syncStatus.message = 'متزامن مع Supabase';
+         if (showAlert) alert('✅ تمت المزامنة مع Supabase بنجاح.');
+       }
+     } catch (err) {
+       AWADENO.syncStatus.state = 'LOCAL';
+       AWADENO.syncStatus.message = String(err?.message || err);
+     }
+   };
+   
+   window.pullSnapshotFromSupabase = async function (showAlert = false) {
+     if (!supabaseClient || typeof supabaseClient.from !== 'function') return;
+     try {
+       const { data, error } = await supabaseClient
+         .from('awadeno_erp_state')
+         .select('payload')
+         .eq('id', 'default_workspace')
+         .maybeSingle();
+       if (!error && data?.payload) {
+         const p = data.payload;
+         if (Array.isArray(p.accounts) && p.accounts.length) AWADENO.accounts = p.accounts;
+         if (Array.isArray(p.journalEntries)) AWADENO.journalEntries = p.journalEntries;
+         if (Array.isArray(p.cashVouchers)) AWADENO.cashVouchers = p.cashVouchers;
+         if (Array.isArray(p.warehouses) && p.warehouses.length) AWADENO.warehouses = p.warehouses;
+         if (Array.isArray(p.items)) AWADENO.items = p.items;
+         if (Array.isArray(p.entities)) AWADENO.entities = p.entities;
+         if (Array.isArray(p.transactions)) AWADENO.transactions = p.transactions;
+         persistAllData();
+         AWADENO.syncStatus.state = 'SYNCED';
+         AWADENO.syncStatus.lastSyncAt = new Date().toLocaleTimeString();
+         renderApp();
+         if (showAlert) alert('✅ تم سحب البيانات من Supabase.');
+       }
+     } catch (_) {}
+   };
+   
+   function postJournalEntry({ sourceId, sourceType, date, reference, description, lines }) {
+     AWADENO.journalEntries = AWADENO.journalEntries.filter((je) => je.sourceId !== sourceId);
+   
+     const validLines = lines
+       .map((l) => ({
+         accountCode: String(l.accountCode),
+         debit: Number(Number(l.debit || 0).toFixed(2)),
+         credit: Number(Number(l.credit || 0).toFixed(2)),
+         memo: l.memo || description
+       }))
+       .filter((l) => l.debit > 0 || l.credit > 0);
+   
+     if (!validLines.length) return null;
+   
+     const totalDebit = validLines.reduce((s, l) => s + l.debit, 0);
+     const totalCredit = validLines.reduce((s, l) => s + l.credit, 0);
+     if (Math.abs(totalDebit - totalCredit) > 0.01) {
+       throw new Error(`Unbalanced Journal Entry (${totalDebit} != ${totalCredit})`);
+     }
+   
+     const entry = {
+       id: uid('JE'),
+       entryNo: `JE-${String(AWADENO.journalEntries.length + 1).padStart(5, '0')}`,
+       sourceId,
+       sourceType,
+       date,
+       reference: reference || sourceId,
+       description,
+       lines: validLines,
+       totalDebit,
+       totalCredit
+     };
+   
+     AWADENO.journalEntries.push(entry);
+     return entry;
+   }
+   
+   function deleteJournalBySource(sourceId) {
+     AWADENO.journalEntries = AWADENO.journalEntries.filter((je) => je.sourceId !== sourceId);
+   }
+   
+   /* =========================================================
+      FINANCIAL ANALYTICS: TRIAL BALANCE, P&L, BALANCE SHEET, CASH FLOWS
+      ========================================================= */
+   
+   function getAllAccountBalances() {
+     const map = {};
+     AWADENO.accounts.forEach((acc) => {
+       const isDebitNormal = acc.normal_balance === 'DEBIT';
+       let debitTotal = isDebitNormal ? Number(acc.opening_balance || 0) : 0;
+       let creditTotal = !isDebitNormal ? Number(acc.opening_balance || 0) : 0;
+   
+       AWADENO.journalEntries.forEach((je) => {
+         je.lines.forEach((l) => {
+           if (String(l.accountCode) === String(acc.code)) {
+             debitTotal += Number(l.debit || 0);
+             creditTotal += Number(l.credit || 0);
+           }
+         });
+       });
+   
+       const netBalance = isDebitNormal ? (debitTotal - creditTotal) : (creditTotal - debitTotal);
+       map[acc.code] = { ...acc, debitTotal, creditTotal, netBalance };
+     });
+     return map;
+   }
+   
+   function computeIncomeStatement() {
+     const balances = getAllAccountBalances();
+     const revAccounts = AWADENO.accounts.filter((a) => a.category === 'REVENUE');
+     const expAccounts = AWADENO.accounts.filter((a) => a.category === 'EXPENSE');
+   
+     let netSales = 0;
+     let otherRevenues = 0;
+     const revRows = revAccounts.map((a) => {
+       const bal = balances[a.code]?.netBalance || 0;
+       const signedEffect = a.normal_balance === 'CREDIT' ? bal : -bal;
+       if (a.code === '4101' || a.code === '4102') netSales += signedEffect;
+       else otherRevenues += signedEffect;
+       return { ...a, amount: signedEffect };
+     });
+   
+     let cogs = 0;
+     let operatingExpenses = 0;
+     const expRows = expAccounts.map((a) => {
+       const bal = balances[a.code]?.netBalance || 0;
+       if (a.code === '5101') cogs += bal;
+       else operatingExpenses += bal;
+       return { ...a, amount: bal };
+     });
+   
+     const grossProfit = Number((netSales - cogs).toFixed(2));
+     const netProfit = Number((grossProfit + otherRevenues - operatingExpenses).toFixed(2));
+   
+     return { revRows, expRows, netSales, cogs, grossProfit, otherRevenues, operatingExpenses, netProfit };
+   }
+   
+   function computeBalanceSheet() {
+     const balances = getAllAccountBalances();
+     const pnl = computeIncomeStatement();
+   
+     const assets = AWADENO.accounts.filter((a) => a.category === 'ASSET').map((a) => ({ ...a, balance: balances[a.code]?.netBalance || 0 }));
+     const liabilities = AWADENO.accounts.filter((a) => a.category === 'LIABILITY').map((a) => ({ ...a, balance: balances[a.code]?.netBalance || 0 }));
+     const equity = AWADENO.accounts.filter((a) => a.category === 'EQUITY').map((a) => ({ ...a, balance: balances[a.code]?.netBalance || 0 }));
+   
+     const totalAssets = Number(assets.reduce((s, a) => s + a.balance, 0).toFixed(2));
+     const totalLiabilities = Number(liabilities.reduce((s, l) => s + l.balance, 0).toFixed(2));
+     const totalBaseEquity = Number(equity.reduce((s, e) => s + e.balance, 0).toFixed(2));
+     const totalEquityWithNetIncome = Number((totalBaseEquity + pnl.netProfit).toFixed(2));
+     const totalLiabAndEquity = Number((totalLiabilities + totalEquityWithNetIncome).toFixed(2));
+   
+     return {
+       assets, liabilities, equity,
+       netCurrentPeriodIncome: pnl.netProfit,
+       totalAssets, totalLiabilities, totalEquityWithNetIncome, totalLiabAndEquity,
+       isBalanced: Math.abs(totalAssets - totalLiabAndEquity) < 0.01
+     };
+   }
+   
+   function classifyActivityByContraAccount(contraCode) {
+     const acc = AWADENO.accounts.find((a) => String(a.code) === String(contraCode));
+     if (!acc) return 'OPERATING';
+     if (acc.cash_flow_type === 'INVESTING' || String(acc.code).startsWith('12')) return 'INVESTING';
+     if (acc.cash_flow_type === 'FINANCING' || String(acc.code).startsWith('22') || String(acc.code).startsWith('31')) return 'FINANCING';
+     return 'OPERATING';
+   }
+   
+   function computeStatementOfCashFlows(fromDate, toDate) {
+     const cashAccounts = AWADENO.accounts.filter((a) => isCashAccount(a.code));
+     const cashCodes = new Set(cashAccounts.map((a) => String(a.code)));
+   
+     let openingCash = cashAccounts.reduce((s, a) => s + Number(a.opening_balance || 0), 0);
+     const operatingMap = {};
+     const investingMap = {};
+     const financingMap = {};
+   
+     const sortedEntries = [...AWADENO.journalEntries].sort((a, b) => a.date.localeCompare(b.date));
+   
+     sortedEntries.forEach((je) => {
+       const cashLines = je.lines.filter((l) => cashCodes.has(String(l.accountCode)));
+       if (!cashLines.length) return;
+   
+       const netCashChangeInJe = cashLines.reduce((s, l) => s + (Number(l.debit || 0) - Number(l.credit || 0)), 0);
+   
+       if (fromDate && je.date < fromDate) {
+         openingCash += netCashChangeInJe;
+         return;
+       }
+       if (toDate && je.date > toDate) return;
+   
+       const nonCashLines = je.lines.filter((l) => !cashCodes.has(String(l.accountCode)));
+       if (!nonCashLines.length) return;
+   
+       nonCashLines.forEach((nl) => {
+         const code = String(nl.accountCode);
+         const inflow = Number(nl.credit || 0);
+         const outflow = Number(nl.debit || 0);
+         const activity = classifyActivityByContraAccount(code);
+   
+         const targetMap = activity === 'INVESTING' ? investingMap : (activity === 'FINANCING' ? financingMap : operatingMap);
+         if (!targetMap[code]) {
+           targetMap[code] = { accountCode: code, accountName: getAccountName(code), inflow: 0, outflow: 0 };
+         }
+         targetMap[code].inflow += inflow;
+         targetMap[code].outflow += outflow;
+       });
+     });
+   
+     const finalizeSection = (mapObj) => {
+       const items = Object.values(mapObj).map((row) => ({ ...row, net: Number((row.inflow - row.outflow).toFixed(2)) }));
+       const totalInflow = items.reduce((s, r) => s + r.inflow, 0);
+       const totalOutflow = items.reduce((s, r) => s + r.outflow, 0);
+       const netCash = Number((totalInflow - totalOutflow).toFixed(2));
+       return { items, totalInflow, totalOutflow, netCash };
+     };
+   
+     const operating = finalizeSection(operatingMap);
+     const investing = finalizeSection(investingMap);
+     const financing = finalizeSection(financingMap);
+   
+     const netChangeInCash = Number((operating.netCash + investing.netCash + financing.netCash).toFixed(2));
+     const closingCash = Number((openingCash + netChangeInCash).toFixed(2));
+   
+     return {
+       fromDate, toDate,
+       operating, investing, financing,
+       openingCash: Number(openingCash.toFixed(2)),
+       netChangeInCash, closingCash
+     };
+   }
+   
+   function computeAccountStatement(accountCode, fromDate, toDate) {
+     const acc = AWADENO.accounts.find((a) => String(a.code) === String(accountCode));
+     if (!acc) return null;
+   
+     const isDebitNormal = acc.normal_balance === 'DEBIT';
+     const baseOpening = Number(acc.opening_balance || 0);
+   
+     const allLines = [];
+     AWADENO.journalEntries.forEach((je) => {
+       je.lines.forEach((line) => {
+         if (String(line.accountCode) === String(accountCode)) {
+           allLines.push({
+             date: je.date,
+             entryNo: je.entryNo,
+             reference: je.reference || je.sourceId,
+             description: line.memo || je.description,
+             debit: Number(line.debit || 0),
+             credit: Number(line.credit || 0)
+           });
+         }
+       });
+     });
+   
+     allLines.sort((a, b) => a.date.localeCompare(b.date) || a.entryNo.localeCompare(b.entryNo));
+   
+     let openingBalance = baseOpening;
+     const periodMovements = [];
+     let periodDebit = 0;
+     let periodCredit = 0;
+   
+     allLines.forEach((row) => {
+       const netDelta = isDebitNormal ? (row.debit - row.credit) : (row.credit - row.debit);
+       if (fromDate && row.date < fromDate) {
+         openingBalance += netDelta;
+       } else if (!toDate || row.date <= toDate) {
+         periodDebit += row.debit;
+         periodCredit += row.credit;
+         periodMovements.push({ ...row, netDelta });
+       }
+     });
+   
+     let running = openingBalance;
+     const rowsWithRunning = periodMovements.map((m) => {
+       running += m.netDelta;
+       return { ...m, runningBalance: running };
+     });
+   
+     return { account: acc, openingBalance, periodDebit, periodCredit, closingBalance: running, movements: rowsWithRunning };
+   }
+   
+   /* =========================================================
+      WAREHOUSES, VOUCHERS, MANUAL JOURNALS & DOC CYCLES
+      ========================================================= */
+   
+   window.saveWarehouseRecord = function (whData) {
+     const code = String(whData.code || '').trim();
+     const name = String(whData.name || '').trim();
+     const location = String(whData.location || '').trim() || 'الفرع الرئيسي';
+     if (!code || !name) return alert('يرجى إدخال كود واسم المخزن.');
+   
+     if (whData.id) {
+       const idx = AWADENO.warehouses.findIndex((w) => w.id === whData.id);
+       if (idx >= 0) AWADENO.warehouses[idx] = { ...AWADENO.warehouses[idx], code, name, location };
+     } else {
+       AWADENO.warehouses.push({ id: uid('WH'), code, name, location });
+     }
+     persistAllData();
+     renderApp();
+     return true;
+   };
+   
+   window.deleteWarehouseRecord = function (id) {
+     if (AWADENO.warehouses.length <= 1) return alert('يجب الإبقاء على مخزن واحد على الأقل.');
+     if (AWADENO.transactions.some((tx) => tx.warehouseId === id)) return alert('لا يمكن حذف مخزن مرتبط بحركات مخزنية.');
+     if (!confirm('تأكيد حذف المخزن؟')) return;
+     AWADENO.warehouses = AWADENO.warehouses.filter((w) => w.id !== id);
+     persistAllData();
+     renderApp();
+   };
+   
+   window.saveCashVoucher = function (voucherData) {
+     const isEdit = Boolean(voucherData.id);
+     const id = voucherData.id || uid('VCH');
+     const type = voucherData.type;
+     const date = voucherData.date || new Date().toISOString().slice(0, 10);
+     const treasuryAccount = String(voucherData.treasuryAccount);
+     const contraAccount = String(voucherData.contraAccount);
+     const amount = Number(voucherData.amount || 0);
+     const notes = String(voucherData.notes || '').trim();
+   
+     if (!treasuryAccount || !contraAccount) return alert('يرجى اختيار حساب الخزينة/البنك والحساب المقابل.');
+     if (treasuryAccount === contraAccount) return alert('لا يمكن أن يكون حساب الخزينة والحساب المقابل نفس الحساب.');
+     if (amount <= 0) return alert('يرجى إدخال مبلغ صحيح أكبر من صفر.');
+   
+     const existingIndex = AWADENO.cashVouchers.findIndex((v) => v.id === id);
+     const voucherNo = isEdit && existingIndex >= 0
+       ? AWADENO.cashVouchers[existingIndex].voucherNo
+       : `${type === 'CASH_RECEIPT' ? 'CRV' : 'CPV'}-${String(AWADENO.cashVouchers.length + 1).padStart(5, '0')}`;
+   
+     const voucherRecord = {
+       id, voucherNo, type, date, treasuryAccount, contraAccount,
+       amount: Number(amount.toFixed(2)),
+       notes: notes || (type === 'CASH_RECEIPT' ? `سند استلام نقدية رقم ${voucherNo}` : `سند صرف نقدية رقم ${voucherNo}`)
+     };
+   
+     if (existingIndex >= 0) AWADENO.cashVouchers[existingIndex] = voucherRecord;
+     else AWADENO.cashVouchers.unshift(voucherRecord);
+   
+     const journalLines = type === 'CASH_RECEIPT'
+       ? [
+           { accountCode: treasuryAccount, debit: voucherRecord.amount, credit: 0, memo: voucherRecord.notes },
+           { accountCode: contraAccount, debit: 0, credit: voucherRecord.amount, memo: voucherRecord.notes }
+         ]
+       : [
+           { accountCode: contraAccount, debit: voucherRecord.amount, credit: 0, memo: voucherRecord.notes },
+           { accountCode: treasuryAccount, debit: 0, credit: voucherRecord.amount, memo: voucherRecord.notes }
+         ];
+   
+     postJournalEntry({ sourceId: id, sourceType: type, date, reference: voucherNo, description: voucherRecord.notes, lines: journalLines });
+     persistAllData();
+     renderApp();
+     return true;
+   };
+   
+   window.deleteCashVoucher = function (id) {
+     if (!guardAction('delete', 'حذف سند نقدي')) return;
+     if (!confirm('هل أنت متأكد من حذف هذا السند النقدي وإلغاء قيده المحاسبي؟')) return;
+     AWADENO.cashVouchers = AWADENO.cashVouchers.filter((v) => v.id !== id);
+     deleteJournalBySource(id);
+     persistAllData();
+     renderApp();
+   };
+   
+   function computeStockSnapshot() {
+     const itemSummary = {};
+     AWADENO.items.forEach((it) => {
+       itemSummary[it.id] = { item: it, qty: 0, totalCost: 0, avgCost: Number(it.initialCost || 0), lastDate: null };
+     });
+   
+     const sortedTx = [...AWADENO.transactions].sort((a, b) => a.date.localeCompare(b.date));
+     sortedTx.forEach((tx) => {
+       const meta = getDocMeta(tx.type);
+       if (meta.effect === 0) return;
+   
+       const qty = Number(tx.qty || 0);
+       const unitPrice = Number(tx.unitPrice || 0);
+       const summary = itemSummary[tx.itemId];
+       if (!summary) return;
+   
+       if (meta.effect > 0) {
+         const newQty = summary.qty + qty;
+         const newTotalCost = summary.totalCost + qty * unitPrice;
+         summary.avgCost = newQty > 0 ? Number((newTotalCost / newQty).toFixed(VALUATION_POLICY.costDecimals)) : unitPrice;
+         summary.qty = newQty;
+         summary.totalCost = Number((summary.qty * summary.avgCost).toFixed(VALUATION_POLICY.valueDecimals));
+       } else {
+         const costOut = qty * summary.avgCost;
+         summary.qty = Math.max(0, summary.qty - qty);
+         summary.totalCost = Math.max(0, Number((summary.totalCost - costOut).toFixed(VALUATION_POLICY.valueDecimals)));
+       }
+       summary.lastDate = tx.date;
+     });
+   
+     return { itemSummary };
+   }
+   
+   window.saveCommercialOrStockTx = function (txData) {
+     const id = txData.id || uid('DOC');
+     const type = String(txData.type).toUpperCase();
+     const meta = getDocMeta(type);
+     const date = txData.date || new Date().toISOString().slice(0, 10);
+     const qty = Number(txData.qty || 0);
+     const unitPrice = Number(txData.unitPrice || 0);
+     const discount = Number(txData.discount || 0);
+     const vatRate = Number(txData.vatRate || 0);
+     const whtRate = Number(txData.whtRate || 0);
+   
+     const subtotal = qty * unitPrice;
+     const netBeforeTax = Math.max(0, subtotal - discount);
+     const vatAmount = Number(((netBeforeTax * vatRate) / 100).toFixed(2));
+     const whtAmount = Number(((netBeforeTax * whtRate) / 100).toFixed(2));
+     const grandTotal = Number((netBeforeTax + vatAmount - whtAmount).toFixed(2));
+   
+     const existingIdx = AWADENO.transactions.findIndex((x) => x.id === id);
+     const docNo = existingIdx >= 0
+       ? AWADENO.transactions[existingIdx].docNo
+       : `${type.slice(0, 3)}-${String(AWADENO.transactions.length + 1).padStart(5, '0')}`;
+   
+     const record = {
+       id, docNo, type, domain: meta.domain, date,
+       warehouseId: txData.warehouseId || AWADENO.warehouses[0]?.id || 'WH-01',
+       itemId: txData.itemId, entityId: txData.entityId || '',
+       qty, unitPrice, discount, vatRate, whtRate, subtotal, vatAmount, whtAmount, grandTotal,
+       notes: txData.notes || ''
+     };
+   
+     if (existingIdx >= 0) AWADENO.transactions[existingIdx] = record;
+     else AWADENO.transactions.unshift(record);
+   
+     const { itemSummary } = computeStockSnapshot();
+     const avgCost = itemSummary[record.itemId]?.avgCost || unitPrice;
+     const cogsValue = Number((qty * avgCost).toFixed(2));
+   
+     if (type === 'SALE') {
+       const lines = [
+         { accountCode: '1103', debit: grandTotal, credit: 0, memo: `فاتورة مبيعات ${docNo}` },
+         { accountCode: '4101', debit: 0, credit: subtotal, memo: `إيراد مبيعات ${docNo}` }
+       ];
+       if (discount > 0) lines.push({ accountCode: '5102', debit: discount, credit: 0, memo: `خصم مسموح به ${docNo}` });
+       if (vatAmount > 0) lines.push({ accountCode: '2102', debit: 0, credit: vatAmount, memo: `ض.ق.م مخرجات ${docNo}` });
+       if (whtAmount > 0) lines.push({ accountCode: '2103', debit: whtAmount, credit: 0, memo: `ضريبة خصم وتحصيل ${docNo}` });
+       if (cogsValue > 0) {
+         lines.push({ accountCode: '5101', debit: cogsValue, credit: 0, memo: `تكلفة بضاعة مباعة ${docNo}` });
+         lines.push({ accountCode: '1104', debit: 0, credit: cogsValue, memo: `صرف مخزني ${docNo}` });
+       }
+       postJournalEntry({ sourceId: id, sourceType: type, date, reference: docNo, description: `فاتورة مبيعات ${docNo}`, lines });
+     } else if (type === 'SALES_RETURN') {
+       const lines = [
+         { accountCode: '4102', debit: netBeforeTax, credit: 0, memo: `مردود مبيعات ${docNo}` },
+         { accountCode: '1103', debit: 0, credit: grandTotal, memo: `إشعار دائن عميل ${docNo}` }
+       ];
+       if (vatAmount > 0) lines.push({ accountCode: '2102', debit: vatAmount, credit: 0, memo: `تسوية ض.ق.م ${docNo}` });
+       if (cogsValue > 0) {
+         lines.push({ accountCode: '1104', debit: cogsValue, credit: 0, memo: `إعادة للمخزون ${docNo}` });
+         lines.push({ accountCode: '5101', debit: 0, credit: cogsValue, memo: `عكس تكلفة مبيعات ${docNo}` });
+       }
+       postJournalEntry({ sourceId: id, sourceType: type, date, reference: docNo, description: `مردود مبيعات ${docNo}`, lines });
+     } else if (type === 'PURCHASE') {
+       const lines = [
+         { accountCode: '1104', debit: netBeforeTax, credit: 0, memo: `مشتريات مخزنية ${docNo}` },
+         { accountCode: '2101', debit: 0, credit: grandTotal, memo: `استحقاق مورد ${docNo}` }
+       ];
+       if (vatAmount > 0) lines.push({ accountCode: '1105', debit: vatAmount, credit: 0, memo: `ض.ق.م مدخلات ${docNo}` });
+       if (whtAmount > 0) lines.push({ accountCode: '2103', debit: 0, credit: whtAmount, memo: `ضريبة خصم موردين ${docNo}` });
+       postJournalEntry({ sourceId: id, sourceType: type, date, reference: docNo, description: `فاتورة مشتريات ${docNo}`, lines });
+     } else if (type === 'PURCHASE_RETURN') {
+       const lines = [
+         { accountCode: '2101', debit: grandTotal, credit: 0, memo: `إشعار مدين مورد ${docNo}` },
+         { accountCode: '1104', debit: 0, credit: netBeforeTax, memo: `مردود مشتريات ${docNo}` }
+       ];
+       if (vatAmount > 0) lines.push({ accountCode: '1105', debit: 0, credit: vatAmount, memo: `تسوية ض.ق.م مدخلات ${docNo}` });
+       postJournalEntry({ sourceId: id, sourceType: type, date, reference: docNo, description: `مردود مشتريات ${docNo}`, lines });
+     } else if (type === 'IN' || type === 'DEPT_RETURN') {
+       postJournalEntry({
+         sourceId: id, sourceType: type, date, reference: docNo, description: `${meta.ar} ${docNo}`,
+         lines: [
+           { accountCode: '1104', debit: subtotal, credit: 0, memo: `${meta.ar} ${docNo}` },
+           { accountCode: '4104', debit: 0, credit: subtotal, memo: `تسوية إضافة مخزنية ${docNo}` }
+         ]
+       });
+     } else if (type === 'OUT') {
+       postJournalEntry({
+         sourceId: id, sourceType: type, date, reference: docNo, description: `إذن صرف مخزني ${docNo}`,
+         lines: [
+           { accountCode: '5103', debit: cogsValue || subtotal, credit: 0, memo: `منصرف تشغيل/إداري ${docNo}` },
+           { accountCode: '1104', debit: 0, credit: cogsValue || subtotal, memo: `صرف مخزني ${docNo}` }
+         ]
+       });
+     }
+   
+     persistAllData();
+     renderApp();
+     return true;
+   };
+   
+   window.deleteDocTx = function (id) {
+     if (!guardAction('delete', 'حذف مستند')) return;
+     if (!confirm('تأكيد حذف المستند وعكس أثره المخزني والمحاسبي؟')) return;
+     AWADENO.transactions = AWADENO.transactions.filter((x) => x.id !== id);
+     deleteJournalBySource(id);
+     persistAllData();
+     renderApp();
+   };
+   
+   window.deleteJournalEntry = function (id) {
+     if (!guardAction('delete', 'حذف قيد محاسبي')) return;
+     if (!confirm('هل أنت متأكد من حذف هذا القيد المحاسبي؟')) return;
+     AWADENO.journalEntries = AWADENO.journalEntries.filter((je) => je.id !== id);
+     persistAllData();
+     renderApp();
+   };
+   
+   /* =========================================================
+      GRAPHICAL ANALYSIS (4 CHARTS)
+      ========================================================= */
+   
+   function renderGraphicalAnalysisSection(metrics) {
+     const barItems = [
+       { label: AWADENO.lang === 'ar' ? 'الخزينة والبنك' : 'Cash & Bank', value: Math.max(0, metrics.cashTotal), color: '#10b981' },
+       { label: AWADENO.lang === 'ar' ? 'صافي المبيعات' : 'Net Sales', value: Math.max(0, metrics.netSales), color: '#0284c7' },
+       { label: AWADENO.lang === 'ar' ? 'المخزون' : 'Inventory', value: Math.max(0, metrics.invTotal), color: '#eab308' },
+       { label: AWADENO.lang === 'ar' ? 'صافي الربح' : 'Net Profit', value: Math.max(0, metrics.netProfit), color: '#8b5cf6' }
+     ];
+     const maxVal = Math.max(100, ...barItems.map((i) => i.value));
+   
+     const cfItems = [
+       { label: AWADENO.lang === 'ar' ? 'تشغيلي' : 'Operating', val: metrics.cf.operating.netCash, color: '#0284c7' },
+       { label: AWADENO.lang === 'ar' ? 'استثماري' : 'Investing', val: metrics.cf.investing.netCash, color: '#8b5cf6' },
+       { label: AWADENO.lang === 'ar' ? 'تمويلي' : 'Financing', val: metrics.cf.financing.netCash, color: '#f59e0b' }
+     ];
+     const maxAbsCf = Math.max(100, ...cfItems.map((c) => Math.abs(c.val)));
+   
+     const tradeItems = [
+       { label: AWADENO.lang === 'ar' ? 'المبيعات' : 'Sales', value: Math.max(0, metrics.salesGross), color: '#10b981' },
+       { label: AWADENO.lang === 'ar' ? 'المشتريات' : 'Purchases', value: Math.max(0, metrics.purchasesGross), color: '#f97316' }
+     ];
+     const maxTrade = Math.max(100, ...tradeItems.map((tr) => tr.value));
+   
+     const expBreakdown = [
+       { label: AWADENO.lang === 'ar' ? 'تكلفة مبيعات' : 'COGS', value: Math.max(0, metrics.cogs), color: '#ef4444' },
+       { label: AWADENO.lang === 'ar' ? 'عمومية' : 'G&A', value: Math.max(0, metrics.gaExp), color: '#f59e0b' },
+       { label: AWADENO.lang === 'ar' ? 'بيع وتوزيع' : 'Selling', value: Math.max(0, metrics.sellExp), color: '#ec4899' }
+     ];
+     const maxExp = Math.max(100, ...expBreakdown.map((e) => e.value));
+   
+     return `
+       <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(285px,1fr));gap:14px;margin-top:16px;">
+         <div class="aw-card" style="padding:15px;">
+           <h3 style="margin:0 0 8px 0;font-size:0.95rem;">📈 ${AWADENO.lang === 'ar' ? 'المؤشرات المالية والمخزون' : 'Financial & Stock KPIs'}</h3>
+           <svg viewBox="0 0 420 205" style="width:100%;height:auto;display:block;">
+             ${barItems.map((item, idx) => {
+               const barHeight = Math.round((item.value / maxVal) * 125);
+               const x = 35 + idx * 98;
+               const y = 155 - barHeight;
+               return `
+                 <rect x="${x}" y="${y}" width="54" height="${barHeight}" rx="6" fill="${item.color}" opacity="0.92"></rect>
+                 <text x="${x + 27}" y="${Math.max(14, y - 6)}" text-anchor="middle" fill="currentColor" font-size="11" font-weight="700">${fmtNum(item.value, 0)}</text>
+                 <text x="${x + 27}" y="178" text-anchor="middle" fill="currentColor" opacity="0.8" font-size="11">${item.label}</text>
+               `;
+             }).join('')}
+             <line x1="20" y1="155" x2="405" y2="155" stroke="currentColor" stroke-opacity="0.3" stroke-width="1.5"></line>
+           </svg>
+         </div>
+   
+         <div class="aw-card" style="padding:15px;">
+           <h3 style="margin:0 0 8px 0;font-size:0.95rem;">💸 ${AWADENO.lang === 'ar' ? 'التدفقات النقدية (IAS 7)' : 'Cash Flows (IAS 7)'}</h3>
+           <svg viewBox="0 0 420 205" style="width:100%;height:auto;display:block;">
+             <line x1="25" y1="102" x2="400" y2="102" stroke="currentColor" stroke-opacity="0.35" stroke-dasharray="4,4" stroke-width="1.2"></line>
+             ${cfItems.map((c, idx) => {
+               const h = Math.round((Math.abs(c.val) / maxAbsCf) * 65);
+               const isPos = c.val >= 0;
+               const x = 55 + idx * 115;
+               const y = isPos ? (102 - h) : 102;
+               return `
+                 <rect x="${x}" y="${y}" width="60" height="${Math.max(2, h)}" rx="5" fill="${c.color}"></rect>
+                 <text x="${x + 30}" y="${isPos ? Math.max(14, y - 6) : Math.min(178, y + h + 14)}" text-anchor="middle" fill="currentColor" font-size="11" font-weight="700">
+                   ${c.val >= 0 ? '+' : ''}${fmtNum(c.val, 0)}
+                 </text>
+                 <text x="${x + 30}" y="194" text-anchor="middle" fill="currentColor" opacity="0.8" font-size="11">${c.label}</text>
+               `;
+             }).join('')}
+           </svg>
+         </div>
+   
+         <div class="aw-card" style="padding:15px;">
+           <h3 style="margin:0 0 8px 0;font-size:0.95rem;">⚖️ ${AWADENO.lang === 'ar' ? 'المبيعات مقابل المشتريات' : 'Sales vs. Purchases'}</h3>
+           <svg viewBox="0 0 420 205" style="width:100%;height:auto;display:block;">
+             ${tradeItems.map((tr, idx) => {
+               const h = Math.round((tr.value / maxTrade) * 125);
+               const x = 85 + idx * 165;
+               const y = 155 - h;
+               return `
+                 <rect x="${x}" y="${y}" width="75" height="${h}" rx="6" fill="${tr.color}"></rect>
+                 <text x="${x + 37.5}" y="${Math.max(14, y - 6)}" text-anchor="middle" fill="currentColor" font-size="11" font-weight="700">${fmtNum(tr.value, 0)}</text>
+                 <text x="${x + 37.5}" y="178" text-anchor="middle" fill="currentColor" opacity="0.8" font-size="11">${tr.label}</text>
+               `;
+             }).join('')}
+             <line x1="30" y1="155" x2="395" y2="155" stroke="currentColor" stroke-opacity="0.3" stroke-width="1.5"></line>
+           </svg>
+         </div>
+   
+         <div class="aw-card" style="padding:15px;">
+           <h3 style="margin:0 0 8px 0;font-size:0.95rem;">📉 ${AWADENO.lang === 'ar' ? 'توزيع المصروفات والتكاليف' : 'Expenses Breakdown'}</h3>
+           <svg viewBox="0 0 420 205" style="width:100%;height:auto;display:block;">
+             ${expBreakdown.map((eb, idx) => {
+               const h = Math.round((eb.value / maxExp) * 125);
+               const x = 45 + idx * 118;
+               const y = 155 - h;
+               return `
+                 <rect x="${x}" y="${y}" width="64" height="${h}" rx="6" fill="${eb.color}"></rect>
+                 <text x="${x + 32}" y="${Math.max(14, y - 6)}" text-anchor="middle" fill="currentColor" font-size="11" font-weight="700">${fmtNum(eb.value, 0)}</text>
+                 <text x="${x + 32}" y="178" text-anchor="middle" fill="currentColor" opacity="0.8" font-size="11">${eb.label}</text>
+               `;
+             }).join('')}
+             <line x1="20" y1="155" x2="405" y2="155" stroke="currentColor" stroke-opacity="0.3" stroke-width="1.5"></line>
+           </svg>
+         </div>
+       </div>
+     `;
+   }
+   
+   /* =========================================================
+      UI VIEWS
+      ========================================================= */
+   
+   window.toggleThemeMode = function () {
+     AWADENO.theme = AWADENO.theme === 'sky' ? 'dark' : 'sky';
+     safeSetStorage('awadeno_theme_v9', AWADENO.theme);
+     renderApp();
+   };
+   
+   window.toggleLangMode = function () {
+     AWADENO.lang = AWADENO.lang === 'ar' ? 'en' : 'ar';
+     safeSetStorage('awadeno_lang_v9', AWADENO.lang);
+     renderApp();
+   };
+   
+   window.toggleSidebarDrawer = function () {
+     AWADENO.sidebarOpen = !AWADENO.sidebarOpen;
+     renderApp();
+   };
+   
+   window.switchMainTab = function (tabId) {
+     AWADENO.currentTab = tabId;
+     if (window.innerWidth <= 768) AWADENO.sidebarOpen = false;
+     renderApp();
+   };
+   
+   window.switchSubTab = function (module, sub) {
+     AWADENO.subTabs[module] = sub;
+     renderApp();
+   };
+   
+   window.openAccountStatement = function (accountCode) {
+     AWADENO.statementFilters.accountCode = String(accountCode);
+     AWADENO.currentTab = 'accounts';
+     AWADENO.subTabs.accounts = 'statement';
+     if (window.innerWidth <= 768) AWADENO.sidebarOpen = false;
+     renderApp();
+   };
+   
+   window.openCashFlowStatement = function () {
+     AWADENO.currentTab = 'accounts';
+     AWADENO.subTabs.accounts = 'cash_flow';
+     if (window.innerWidth <= 768) AWADENO.sidebarOpen = false;
+     renderApp();
+   };
+   
+   function renderDashboardSummary() {
+     const balances = getAllAccountBalances();
+     const { itemSummary } = computeStockSnapshot();
+     const pnl = computeIncomeStatement();
+     const cf = computeStatementOfCashFlows(AWADENO.cashFlowFilters.fromDate, AWADENO.cashFlowFilters.toDate);
+     const invTotal = Object.values(itemSummary).reduce((s, x) => s + x.totalCost, 0);
+     const cashTotal = (balances['1101']?.netBalance || 0) + (balances['1102']?.netBalance || 0);
+     const salesGross = AWADENO.transactions.filter((x) => x.type === 'SALE').reduce((s, x) => s + Number(x.subtotal || 0), 0);
+     const purchasesGross = AWADENO.transactions.filter((x) => x.type === 'PURCHASE').reduce((s, x) => s + Number(x.subtotal || 0), 0);
+   
+     return `
+       <div class="aw-card" style="padding:18px;">
+         <div class="aw-kpi-grid">
+           <div class="aw-kpi-card" style="border-inline-start:4px solid #10b981;">
+             <div class="aw-kpi-label">${AWADENO.lang === 'ar' ? 'أرصدة الخزائن والبنوك' : 'Cash & Bank Balances'}</div>
+             <div class="aw-kpi-val" style="color:#10b981;">${fmtNum(cashTotal)} EGP</div>
+           </div>
+           <div class="aw-kpi-card" style="border-inline-start:4px solid #0284c7;">
+             <div class="aw-kpi-label">${AWADENO.lang === 'ar' ? 'صافي التدفق النقدي' : 'Net Cash Flow'}</div>
+             <div class="aw-kpi-val" style="color:#0284c7;">${cf.netChangeInCash >= 0 ? '+' : ''}${fmtNum(cf.netChangeInCash)} EGP</div>
+           </div>
+           <div class="aw-kpi-card" style="border-inline-start:4px solid #8b5cf6;">
+             <div class="aw-kpi-label">${AWADENO.lang === 'ar' ? 'صافي الربح (قائمة الدخل)' : 'Net Income'}</div>
+             <div class="aw-kpi-val" style="color:#8b5cf6;">${fmtNum(pnl.netProfit)} EGP</div>
+           </div>
+           <div class="aw-kpi-card" style="border-inline-start:4px solid #eab308;">
+             <div class="aw-kpi-label">${AWADENO.lang === 'ar' ? 'قيمة المخزون (IAS 2)' : 'Inventory Value'}</div>
+             <div class="aw-kpi-val" style="color:#eab308;">${fmtNum(invTotal)} EGP</div>
+           </div>
+         </div>
+   
+         <div style="margin-top:16px;display:flex;gap:8px;flex-wrap:wrap;">
+           <button type="button" class="aw-btn aw-btn-success" onclick="switchMainTab('treasury'); openCashVoucherModal('CASH_RECEIPT');">➕ ${AWADENO.lang === 'ar' ? 'سند استلام نقدية' : 'Cash Receipt'}</button>
+           <button type="button" class="aw-btn aw-btn-danger" onclick="switchMainTab('treasury'); openCashVoucherModal('CASH_PAYMENT');">➖ ${AWADENO.lang === 'ar' ? 'سند صرف نقدية' : 'Cash Payment'}</button>
+           <button type="button" class="aw-btn aw-btn-primary" onclick="openCashFlowStatement()">💸 ${AWADENO.lang === 'ar' ? 'قائمة التدفقات النقدية' : 'Cash Flows'}</button>
+           <button type="button" class="aw-btn aw-btn-outline" onclick="openAccountStatement('1101')">📑 ${AWADENO.lang === 'ar' ? 'كشف حساب' : 'Account Statement'}</button>
+         </div>
+       </div>
+   
+       ${renderGraphicalAnalysisSection({
+         cashTotal, netSales: pnl.netSales, invTotal, netProfit: pnl.netProfit,
+         cf, salesGross, purchasesGross,
+         cogs: pnl.cogs, gaExp: balances['5103']?.netBalance || 0, sellExp: balances['5104']?.netBalance || 0
+       })}
+     `;
+   }
+   
+   function renderAccountStatementView() {
+     const { accountCode, fromDate, toDate } = AWADENO.statementFilters;
+     const stmt = computeAccountStatement(accountCode, fromDate, toDate);
+   
+     return `
+       <div class="aw-card" style="padding:18px;">
+         <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:12px;">
+           <h3 style="margin:0;">📑 ${AWADENO.lang === 'ar' ? 'تقرير كشف حساب تفصيلي' : 'Detailed Account Statement'}</h3>
+           <button type="button" class="aw-btn aw-btn-outline" onclick="exportStatementExcel()">📥 Excel</button>
+         </div>
+         <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:10px;margin-bottom:14px;align-items:end;">
+           ${renderAccountSearchInput('stmt-acc-search', accountCode, AWADENO.lang === 'ar' ? 'ابحث بالكود أو الاسم:' : 'Search Code or Name:')}
+           <div>
+             <label style="display:block;font-size:0.8rem;margin-bottom:4px;">${AWADENO.lang === 'ar' ? 'من تاريخ:' : 'From:'}</label>
+             <input type="date" class="aw-input" value="${fromDate}" onchange="AWADENO.statementFilters.fromDate=this.value; renderApp();" />
+           </div>
+           <div>
+             <label style="display:block;font-size:0.8rem;margin-bottom:4px;">${AWADENO.lang === 'ar' ? 'إلى تاريخ:' : 'To:'}</label>
+             <input type="date" class="aw-input" value="${toDate}" onchange="AWADENO.statementFilters.toDate=this.value; renderApp();" />
+           </div>
+           <button type="button" class="aw-btn aw-btn-primary" onclick="const c=extractAccountCodeFromInput($('stmt-acc-search').value); if(c){AWADENO.statementFilters.accountCode=c; renderApp();}">🔍 ${AWADENO.lang === 'ar' ? 'عرض الكشف' : 'Show'}</button>
+         </div>
+         ${stmt ? `
+           <div class="aw-kpi-grid" style="margin-bottom:14px;">
+             <div class="aw-kpi-card"><div class="aw-kpi-label">${AWADENO.lang === 'ar' ? 'رصيد أول الفترة' : 'Opening'}</div><div class="aw-kpi-val">${fmtNum(stmt.openingBalance)}</div></div>
+             <div class="aw-kpi-card"><div class="aw-kpi-label">${AWADENO.lang === 'ar' ? 'مدين الفترة' : 'Debit'}</div><div class="aw-kpi-val" style="color:#0284c7;">${fmtNum(stmt.periodDebit)}</div></div>
+             <div class="aw-kpi-card"><div class="aw-kpi-label">${AWADENO.lang === 'ar' ? 'دائن الفترة' : 'Credit'}</div><div class="aw-kpi-val" style="color:#ec4899;">${fmtNum(stmt.periodCredit)}</div></div>
+             <div class="aw-kpi-card"><div class="aw-kpi-label">${AWADENO.lang === 'ar' ? 'الرصيد الختامي' : 'Closing'}</div><div class="aw-kpi-val" style="color:#eab308;">${fmtNum(stmt.closingBalance)}</div></div>
+           </div>
+           <div style="overflow-x:auto;">
+             <table class="aw-table">
+               <thead><tr><th>${AWADENO.lang === 'ar' ? 'التاريخ' : 'Date'}</th><th>${AWADENO.lang === 'ar' ? 'المرجع' : 'Ref'}</th><th>${AWADENO.lang === 'ar' ? 'البيان' : 'Desc'}</th><th>${AWADENO.lang === 'ar' ? 'مدين' : 'Debit'}</th><th>${AWADENO.lang === 'ar' ? 'دائن' : 'Credit'}</th><th>${AWADENO.lang === 'ar' ? 'الرصيد المتحرك' : 'Running'}</th></tr></thead>
+               <tbody>
+                 ${stmt.movements.length === 0 ? `<tr><td colspan="6" style="text-align:center;opacity:0.7;">—</td></tr>` :
+                   stmt.movements.map((m) => `
+                     <tr>
+                       <td>${escHtml(m.date)}</td>
+                       <td>${escHtml(m.reference)}</td>
+                       <td>${escHtml(m.description)}</td>
+                       <td>${m.debit > 0 ? fmtNum(m.debit) : '—'}</td>
+                       <td>${m.credit > 0 ? fmtNum(m.credit) : '—'}</td>
+                       <td style="font-weight:700;">${fmtNum(m.runningBalance)}</td>
+                     </tr>
+                   `).join('')
+                 }
+               </tbody>
+             </table>
+           </div>
+         ` : ''}
+       </div>
+     `;
+   }
+   
+   function renderCashFlowStatementView() {
+     const { fromDate, toDate } = AWADENO.cashFlowFilters;
+     const cf = computeStatementOfCashFlows(fromDate, toDate);
+     const renderSec = (title, sec) => `
+       <div style="border:1px solid var(--border);border-radius:10px;margin-bottom:12px;overflow-x:auto;">
+         <div style="padding:10px 14px;display:flex;justify-content:space-between;font-weight:700;background:rgba(128,128,128,0.08);">
+           <span>${title}</span>
+           <span style="color:${sec.netCash >= 0 ? '#10b981' : '#ef4444'};">${fmtNum(sec.netCash)} EGP</span>
+         </div>
+         <table class="aw-table">
+           <thead><tr><th>${AWADENO.lang === 'ar' ? 'البند' : 'Item'}</th><th>+</th><th>-</th><th>${AWADENO.lang === 'ar' ? 'الصافي' : 'Net'}</th></tr></thead>
+           <tbody>
+             ${sec.items.length === 0 ? `<tr><td colspan="4" style="text-align:center;opacity:0.7;">—</td></tr>` :
+               sec.items.map((r) => `<tr><td>${escHtml(r.accountName)}</td><td>${fmtNum(r.inflow)}</td><td>${fmtNum(r.outflow)}</td><td>${fmtNum(r.net)}</td></tr>`).join('')
+             }
+           </tbody>
+         </table>
+       </div>
+     `;
+     return `
+       <div class="aw-card" style="padding:18px;border-inline-start:4px solid #10b981;">
+         <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:12px;">
+           <h2 style="margin:0;">💸 ${AWADENO.lang === 'ar' ? 'قائمة التدفقات النقدية (IAS 7)' : 'Statement of Cash Flows (IAS 7)'}</h2>
+           <button type="button" class="aw-btn aw-btn-outline" onclick="exportCashFlowExcel()">📥 Excel</button>
+         </div>
+         <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:10px;margin-bottom:12px;">
+           <input type="date" class="aw-input" value="${fromDate}" onchange="AWADENO.cashFlowFilters.fromDate=this.value; renderApp();" />
+           <input type="date" class="aw-input" value="${toDate}" onchange="AWADENO.cashFlowFilters.toDate=this.value; renderApp();" />
+         </div>
+         ${renderSec(AWADENO.lang === 'ar' ? '⚙️ الأنشطة التشغيلية' : '⚙️ Operating', cf.operating)}
+         ${renderSec(AWADENO.lang === 'ar' ? '🏗️ الأنشطة الاستثمارية' : '🏗️ Investing', cf.investing)}
+         ${renderSec(AWADENO.lang === 'ar' ? '🏦 الأنشطة التمويلية' : '🏦 Financing', cf.financing)}
+         <div class="aw-kpi-card" style="margin-top:10px;">
+           <div>${AWADENO.lang === 'ar' ? 'رصيد النقدية أول الفترة:' : 'Opening Cash:'} <strong>${fmtNum(cf.openingCash)} EGP</strong></div>
+           <div>${AWADENO.lang === 'ar' ? 'صافي التغير في النقدية:' : 'Net Change:'} <strong>${fmtNum(cf.netChangeInCash)} EGP</strong></div>
+           <div style="color:#10b981;font-size:1.08rem;margin-top:4px;">${AWADENO.lang === 'ar' ? 'رصيد النقدية آخر الفترة:' : 'Closing Cash:'} <strong>${fmtNum(cf.closingCash)} EGP</strong></div>
+         </div>
+       </div>
+     `;
+   }
+   
+   function renderIncomeStatementView() {
+     const pnl = computeIncomeStatement();
+     return `
+       <div class="aw-card" style="padding:18px;overflow-x:auto;">
+         <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;">
+           <h2 style="margin:0;">📊 ${AWADENO.lang === 'ar' ? 'قائمة الدخل (IFRS 18)' : 'Income Statement'}</h2>
+           <button type="button" class="aw-btn aw-btn-outline" onclick="exportIncomeStatementExcel()">📥 Excel</button>
+         </div>
+         <table class="aw-table">
+           <tbody>
+             <tr><td>${AWADENO.lang === 'ar' ? 'صافي المبيعات' : 'Net Sales'}</td><td>${fmtNum(pnl.netSales)}</td></tr>
+             <tr><td>${AWADENO.lang === 'ar' ? 'تكلفة البضاعة المباعة' : 'COGS'}</td><td>(${fmtNum(pnl.cogs)})</td></tr>
+             <tr style="font-weight:700;"><td>${AWADENO.lang === 'ar' ? 'مجمل الربح' : 'Gross Profit'}</td><td style="color:#eab308;">${fmtNum(pnl.grossProfit)}</td></tr>
+             <tr><td>${AWADENO.lang === 'ar' ? 'إيرادات أخرى' : 'Other Revenue'}</td><td>${fmtNum(pnl.otherRevenues)}</td></tr>
+             <tr><td>${AWADENO.lang === 'ar' ? 'مصروفات تشغيلية' : 'Operating Expenses'}</td><td>(${fmtNum(pnl.operatingExpenses)})</td></tr>
+             <tr style="font-weight:800;"><td>${AWADENO.lang === 'ar' ? 'صافي الربح / الخسارة' : 'Net Profit / Loss'}</td><td style="color:#10b981;">${fmtNum(pnl.netProfit)} EGP</td></tr>
+           </tbody>
+         </table>
+       </div>
+     `;
+   }
+   
+   function renderBalanceSheetView() {
+     const bs = computeBalanceSheet();
+     return `
+       <div class="aw-card" style="padding:18px;">
+         <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;">
+           <h2 style="margin:0;">🏛️ ${AWADENO.lang === 'ar' ? 'قائمة المركز المالي' : 'Balance Sheet'}</h2>
+           <span style="font-weight:700;color:${bs.isBalanced ? '#10b981' : '#ef4444'};">${bs.isBalanced ? '✅ Balanced' : '⚠️ Unbalanced'}</span>
+         </div>
+         <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:14px;overflow-x:auto;">
+           <table class="aw-table">
+             <thead><tr><th>${AWADENO.lang === 'ar' ? 'الأصول' : 'Assets'}</th><th>EGP</th></tr></thead>
+             <tbody>
+               ${bs.assets.map((a) => `<tr><td>${escHtml(getAccountName(a.code))}</td><td>${fmtNum(a.balance)}</td></tr>`).join('')}
+               <tr style="font-weight:800;"><td>${AWADENO.lang === 'ar' ? 'إجمالي الأصول' : 'Total Assets'}</td><td>${fmtNum(bs.totalAssets)}</td></tr>
+             </tbody>
+           </table>
+           <table class="aw-table">
+             <thead><tr><th>${AWADENO.lang === 'ar' ? 'الالتزامات وحقوق الملكية' : 'Liabilities & Equity'}</th><th>EGP</th></tr></thead>
+             <tbody>
+               ${bs.liabilities.map((l) => `<tr><td>${escHtml(getAccountName(l.code))}</td><td>${fmtNum(l.balance)}</td></tr>`).join('')}
+               ${bs.equity.map((e) => `<tr><td>${escHtml(getAccountName(e.code))}</td><td>${fmtNum(e.balance)}</td></tr>`).join('')}
+               <tr><td>${AWADENO.lang === 'ar' ? 'صافي ربح الفترة' : 'Period Net Income'}</td><td>${fmtNum(bs.netCurrentPeriodIncome)}</td></tr>
+               <tr style="font-weight:800;"><td>${AWADENO.lang === 'ar' ? 'الإجمالي' : 'Total'}</td><td>${fmtNum(bs.totalLiabAndEquity)}</td></tr>
+             </tbody>
+           </table>
+         </div>
+       </div>
+     `;
+   }
+   
+   function renderGeneralLedgerModule() {
+     const sub = AWADENO.subTabs.accounts;
+     const balances = getAllAccountBalances();
+   
+     return `
+       <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px;">
+         <button type="button" class="aw-btn ${sub === 'coa' ? 'aw-btn-primary' : 'aw-btn-outline'}" onclick="switchSubTab('accounts','coa')">🗂️ ${AWADENO.lang === 'ar' ? 'دليل الحسابات' : 'COA'}</button>
+         <button type="button" class="aw-btn ${sub === 'journal' ? 'aw-btn-primary' : 'aw-btn-outline'}" onclick="switchSubTab('accounts','journal')">📒 ${AWADENO.lang === 'ar' ? 'القيود (يدوي/تلقائي)' : 'Journals'}</button>
+         <button type="button" class="aw-btn ${sub === 'statement' ? 'aw-btn-primary' : 'aw-btn-outline'}" onclick="switchSubTab('accounts','statement')">📑 ${AWADENO.lang === 'ar' ? 'كشف حساب' : 'Statement'}</button>
+         <button type="button" class="aw-btn ${sub === 'cash_flow' ? 'aw-btn-primary' : 'aw-btn-outline'}" onclick="switchSubTab('accounts','cash_flow')">💸 ${AWADENO.lang === 'ar' ? 'التدفقات النقدية' : 'Cash Flows'}</button>
+         <button type="button" class="aw-btn ${sub === 'income_stmt' ? 'aw-btn-primary' : 'aw-btn-outline'}" onclick="switchSubTab('accounts','income_stmt')">📊 ${AWADENO.lang === 'ar' ? 'قائمة الدخل' : 'Income'}</button>
+         <button type="button" class="aw-btn ${sub === 'balance_sheet' ? 'aw-btn-primary' : 'aw-btn-outline'}" onclick="switchSubTab('accounts','balance_sheet')">🏛️ ${AWADENO.lang === 'ar' ? 'المركز المالي' : 'Balance Sheet'}</button>
+         <button type="button" class="aw-btn ${sub === 'trial_balance' ? 'aw-btn-primary' : 'aw-btn-outline'}" onclick="switchSubTab('accounts','trial_balance')">⚖️ ${AWADENO.lang === 'ar' ? 'ميزان المراجعة' : 'Trial Balance'}</button>
+       </div>
+   
+       ${sub === 'statement' ? renderAccountStatementView() : ''}
+       ${sub === 'cash_flow' ? renderCashFlowStatementView() : ''}
+       ${sub === 'income_stmt' ? renderIncomeStatementView() : ''}
+       ${sub === 'balance_sheet' ? renderBalanceSheetView() : ''}
+   
+       ${sub === 'coa' ? `
+         <div class="aw-card" style="padding:18px;overflow-x:auto;">
+           <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;">
+             <h3 style="margin:0;">🗂️ ${AWADENO.lang === 'ar' ? 'شجرة الحسابات' : 'Chart of Accounts'}</h3>
+             <button type="button" class="aw-btn aw-btn-primary" onclick="openAddAccountModal()">➕ ${AWADENO.lang === 'ar' ? 'إضافة حساب' : 'Add Account'}</button>
+           </div>
+           <table class="aw-table">
+             <thead><tr><th>${AWADENO.lang === 'ar' ? 'الكود' : 'Code'}</th><th>${AWADENO.lang === 'ar' ? 'الحساب' : 'Account'}</th><th>${AWADENO.lang === 'ar' ? 'الرصيد' : 'Balance'}</th><th>${AWADENO.lang === 'ar' ? 'كشف' : 'Stmt'}</th></tr></thead>
+             <tbody>
+               ${[...AWADENO.accounts].sort((a, b) => a.code.localeCompare(b.code)).map((acc) => `
+                 <tr>
+                   <td><strong>${escHtml(acc.code)}</strong></td>
+                   <td>${escHtml(AWADENO.lang === 'ar' ? acc.name_ar : acc.name_en)}</td>
+                   <td style="font-weight:700;">${fmtNum(balances[acc.code]?.netBalance || 0)}</td>
+                   <td><button type="button" class="aw-btn-sm" onclick="openAccountStatement('${acc.code}')">📑</button></td>
+                 </tr>
+               `).join('')}
+             </tbody>
+           </table>
+         </div>
+       ` : ''}
+   
+       ${sub === 'journal' ? `
+         <div class="aw-card" style="padding:18px;">
+           <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:14px;">
+             <h3 style="margin:0;">📒 ${AWADENO.lang === 'ar' ? 'قيود اليومية (تلقائية ويدوية)' : 'Journal Entries (Auto & Manual)'}</h3>
+             <button type="button" class="aw-btn aw-btn-primary" onclick="openManualJournalModal()">➕ ${AWADENO.lang === 'ar' ? 'تسجيل قيد يدوي' : 'Manual Journal Entry'}</button>
+           </div>
+           ${AWADENO.journalEntries.length === 0 ? `<p style="opacity:0.7;">—</p>` :
+             [...AWADENO.journalEntries].reverse().map((je) => `
+               <div style="border:1px solid var(--border);border-radius:8px;padding:12px;margin-bottom:10px;">
+                 <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:8px;">
+                   <div>
+                     <strong>${escHtml(je.entryNo)}</strong> | ${escHtml(je.date)} — ${escHtml(je.description)}
+                     <span style="font-size:0.76rem;opacity:0.75;"> (${escHtml(je.sourceType)})</span>
+                   </div>
+                   <div style="display:flex;gap:6px;align-items:center;">
+                     <button type="button" class="aw-btn-sm" onclick="openManualJournalModal('${je.id}')">${t('editBtn')}</button>
+                     <button type="button" class="aw-btn-sm aw-btn-danger" onclick="deleteJournalEntry('${je.id}')">${t('deleteBtn')}</button>
+                   </div>
+                 </div>
+                 <div style="overflow-x:auto;">
+                   <table class="aw-table">
+                     <thead><tr><th>${AWADENO.lang === 'ar' ? 'الحساب' : 'Account'}</th><th>${AWADENO.lang === 'ar' ? 'مدين' : 'Debit'}</th><th>${AWADENO.lang === 'ar' ? 'دائن' : 'Credit'}</th></tr></thead>
+                     <tbody>
+                       ${je.lines.map((l) => `
+                         <tr>
+                           <td>${escHtml(getAccountName(l.accountCode))}</td>
+                           <td>${l.debit > 0 ? fmtNum(l.debit) : '—'}</td>
+                           <td>${l.credit > 0 ? fmtNum(l.credit) : '—'}</td>
+                         </tr>
+                       `).join('')}
+                     </tbody>
+                   </table>
+                 </div>
+               </div>
+             `).join('')
+           }
+         </div>
+       ` : ''}
+   
+       ${sub === 'trial_balance' ? `
+         <div class="aw-card" style="padding:18px;overflow-x:auto;">
+           <h3 style="margin:0 0 12px 0;">⚖️ ${AWADENO.lang === 'ar' ? 'ميزان المراجعة' : 'Trial Balance'}</h3>
+           <table class="aw-table">
+             <thead><tr><th>${AWADENO.lang === 'ar' ? 'الكود' : 'Code'}</th><th>${AWADENO.lang === 'ar' ? 'الحساب' : 'Account'}</th><th>${AWADENO.lang === 'ar' ? 'مدين' : 'Debit'}</th><th>${AWADENO.lang === 'ar' ? 'دائن' : 'Credit'}</th></tr></thead>
+             <tbody>
+               ${[...AWADENO.accounts].sort((a, b) => a.code.localeCompare(b.code)).map((acc) => {
+                 const bal = balances[acc.code]?.netBalance || 0;
+                 const dr = acc.normal_balance === 'DEBIT' && bal >= 0 ? bal : 0;
+                 const cr = acc.normal_balance === 'CREDIT' && bal >= 0 ? bal : 0;
+                 return `<tr><td>${acc.code}</td><td>${escHtml(AWADENO.lang === 'ar' ? acc.name_ar : acc.name_en)}</td><td>${fmtNum(dr)}</td><td>${fmtNum(cr)}</td></tr>`;
+               }).join('')}
+             </tbody>
+           </table>
+         </div>
+       ` : ''}
+     `;
+   }
+   
+   function renderTreasuryView() {
+     const balances = getAllAccountBalances();
+     const cashAccounts = AWADENO.accounts.filter((a) => isCashAccount(a.code));
+   
+     return `
+       <div class="aw-card" style="padding:18px;margin-bottom:14px;border-inline-start:4px solid #0284c7;">
+         <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;">
+           <div>
+             <h2 style="margin:0 0 4px 0;">🏦 ${AWADENO.lang === 'ar' ? 'الخزينة والبنوك — سندات القبض والصرف الموحدة' : 'Cash & Banking Vouchers'}</h2>
+             <p style="margin:0;opacity:0.75;font-size:0.85rem;">${AWADENO.lang === 'ar' ? 'مرتبطة مباشرة بشجرة الحسابات مع بحث سريع بالكود أو الاسم' : 'Linked directly to GL Accounts with fast search'}</p>
+           </div>
+           <div style="display:flex;gap:8px;flex-wrap:wrap;">
+             <button type="button" class="aw-btn aw-btn-success" onclick="openCashVoucherModal('CASH_RECEIPT')">➕ ${AWADENO.lang === 'ar' ? 'سند استلام نقدية' : 'Receipt Voucher'}</button>
+             <button type="button" class="aw-btn aw-btn-danger" onclick="openCashVoucherModal('CASH_PAYMENT')">➖ ${AWADENO.lang === 'ar' ? 'سند صرف نقدية' : 'Payment Voucher'}</button>
+             <button type="button" class="aw-btn aw-btn-outline" onclick="exportVouchersExcel()">📥 Excel</button>
+           </div>
+         </div>
+   
+         <div class="aw-kpi-grid" style="margin-top:14px;">
+           ${cashAccounts.map((acc) => `
+             <div class="aw-kpi-card">
+               <div class="aw-kpi-label">${acc.code} — ${escHtml(AWADENO.lang === 'ar' ? acc.name_ar : acc.name_en)}</div>
+               <div class="aw-kpi-val" style="color:#10b981;">${fmtNum(balances[acc.code]?.netBalance || 0)} EGP</div>
+             </div>
+           `).join('')}
+         </div>
+       </div>
+   
+       <div class="aw-card" style="padding:18px;overflow-x:auto;">
+         <h3 style="margin:0 0 12px 0;">📋 ${AWADENO.lang === 'ar' ? 'سجل السندات النقدية' : 'Cash Vouchers Log'}</h3>
+         <table class="aw-table">
+           <thead>
+             <tr>
+               <th>${AWADENO.lang === 'ar' ? 'رقم السند' : 'Voucher #'}</th>
+               <th>${AWADENO.lang === 'ar' ? 'التاريخ' : 'Date'}</th>
+               <th>${AWADENO.lang === 'ar' ? 'النوع' : 'Type'}</th>
+               <th>${AWADENO.lang === 'ar' ? 'حساب الخزينة/البنك' : 'Treasury'}</th>
+               <th>${AWADENO.lang === 'ar' ? 'الحساب المقابل' : 'Contra GL'}</th>
+               <th>${AWADENO.lang === 'ar' ? 'المبلغ' : 'Amount'}</th>
+               <th>${AWADENO.lang === 'ar' ? 'إجراءات' : 'Actions'}</th>
+             </tr>
+           </thead>
+           <tbody>
+             ${AWADENO.cashVouchers.length === 0 ? `<tr><td colspan="7" style="text-align:center;opacity:0.7;">—</td></tr>` :
+               AWADENO.cashVouchers.map((v) => `
+                 <tr>
+                   <td><strong>${escHtml(v.voucherNo)}</strong></td>
+                   <td>${escHtml(v.date)}</td>
+                   <td>${v.type === 'CASH_RECEIPT' ? (AWADENO.lang === 'ar' ? '📥 استلام نقدية' : '📥 Receipt') : (AWADENO.lang === 'ar' ? '📤 صرف نقدية' : '📤 Payment')}</td>
+                   <td>${escHtml(getAccountName(v.treasuryAccount))}</td>
+                   <td>${escHtml(getAccountName(v.contraAccount))}</td>
+                   <td style="font-weight:700;">${fmtNum(v.amount)}</td>
+                   <td style="display:flex;gap:6px;">
+                     <button type="button" class="aw-btn-sm" onclick="openCashVoucherModal('${v.type}', '${v.id}')">${t('editBtn')}</button>
+                     <button type="button" class="aw-btn-sm aw-btn-danger" onclick="deleteCashVoucher('${v.id}')">${t('deleteBtn')}</button>
+                   </td>
+                 </tr>
+               `).join('')
+             }
+           </tbody>
+         </table>
+       </div>
+     `;
+   }
+   
+   function renderCommercialDomainView(domain) {
+     const isSales = domain === 'SALES';
+     const filterKey = isSales ? 'sales' : 'purchases';
+     const activeFilter = AWADENO.subTabs[filterKey];
+     const tabs = isSales
+       ? [
+           { id: 'ALL', ar: 'الكل', en: 'All' },
+           { id: 'QUOTATION', ar: 'عروض أسعار', en: 'Quotations' },
+           { id: 'SALES_ORDER', ar: 'أوامر بيع', en: 'Orders' },
+           { id: 'SALE', ar: 'فواتير مبيعات', en: 'Invoices' },
+           { id: 'SALES_RETURN', ar: 'مردود مبيعات', en: 'Returns' }
+         ]
+       : [
+           { id: 'ALL', ar: 'الكل', en: 'All' },
+           { id: 'PURCHASE_REQ', ar: 'طلبات شراء', en: 'Requisitions' },
+           { id: 'PURCHASE_ORDER', ar: 'أمر توريد', en: 'Orders' },
+           { id: 'PURCHASE', ar: 'فواتير مشتريات', en: 'Invoices' },
+           { id: 'PURCHASE_RETURN', ar: 'مردود مشتريات', en: 'Returns' }
+         ];
+   
+     const docs = AWADENO.transactions.filter((tx) => {
+       const meta = getDocMeta(tx.type);
+       if (meta.domain !== domain) return false;
+       return activeFilter === 'ALL' || tx.type === activeFilter;
+     });
+   
+     return `
+       <div class="aw-card" style="padding:18px;">
+         <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:12px;">
+           <h2 style="margin:0;">${isSales ? (AWADENO.lang === 'ar' ? '🧾 دورة المبيعات' : '🧾 Sales Cycle') : (AWADENO.lang === 'ar' ? '🛍️ دورة المشتريات' : '🛍️ Purchases Cycle')}</h2>
+           <button type="button" class="aw-btn aw-btn-primary" onclick="openCommercialModal('${domain}')">➕ ${AWADENO.lang === 'ar' ? 'تسجيل مستند' : 'New Doc'}</button>
+         </div>
+         <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:14px;">
+           ${tabs.map((tb) => `<button type="button" class="aw-btn-sm ${activeFilter === tb.id ? 'aw-btn-primary' : ''}" onclick="switchSubTab('${filterKey}','${tb.id}')">${AWADENO.lang === 'ar' ? tb.ar : tb.en}</button>`).join('')}
+         </div>
+         <div style="overflow-x:auto;">
+           <table class="aw-table">
+             <thead>
+               <tr>
+                 <th>${AWADENO.lang === 'ar' ? 'المستند' : 'Doc #'}</th>
+                 <th>${AWADENO.lang === 'ar' ? 'النوع' : 'Type'}</th>
+                 <th>${AWADENO.lang === 'ar' ? 'التاريخ' : 'Date'}</th>
+                 <th>${AWADENO.lang === 'ar' ? 'الإجمالي' : 'Total'}</th>
+                 <th>${AWADENO.lang === 'ar' ? 'إجراءات' : 'Actions'}</th>
+               </tr>
+             </thead>
+             <tbody>
+               ${docs.length === 0 ? `<tr><td colspan="5" style="text-align:center;opacity:0.7;">—</td></tr>` :
+                 docs.map((d) => `
+                   <tr>
+                     <td><strong>${escHtml(d.docNo)}</strong></td>
+                     <td>${escHtml(AWADENO.lang === 'ar' ? getDocMeta(d.type).ar : getDocMeta(d.type).en)}</td>
+                     <td>${escHtml(d.date)}</td>
+                     <td style="font-weight:700;">${fmtNum(d.grandTotal)} EGP</td>
+                     <td style="display:flex;gap:6px;">
+                       <button type="button" class="aw-btn-sm" onclick="openCommercialModal('${domain}', '${d.id}')">${t('editBtn')}</button>
+                       <button type="button" class="aw-btn-sm aw-btn-danger" onclick="deleteDocTx('${d.id}')">${t('deleteBtn')}</button>
+                     </td>
+                   </tr>
+                 `).join('')
+               }
+             </tbody>
+           </table>
+         </div>
+       </div>
+     `;
+   }
+   
+   function renderInventoryModule() {
+     const sub = AWADENO.subTabs.inventory;
+     const { itemSummary } = computeStockSnapshot();
+   
+     return `
+       <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px;">
+         <button type="button" class="aw-btn ${sub === 'balances' ? 'aw-btn-primary' : 'aw-btn-outline'}" onclick="switchSubTab('inventory','balances')">📦 ${AWADENO.lang === 'ar' ? 'أرصدة المخزون' : 'Balances'}</button>
+         <button type="button" class="aw-btn ${sub === 'stock_tx' ? 'aw-btn-primary' : 'aw-btn-outline'}" onclick="switchSubTab('inventory','stock_tx')">🔄 ${AWADENO.lang === 'ar' ? 'أذون المخازن' : 'Stock Vouchers'}</button>
+         <button type="button" class="aw-btn ${sub === 'warehouses' ? 'aw-btn-primary' : 'aw-btn-outline'}" onclick="switchSubTab('inventory','warehouses')">🏢 ${AWADENO.lang === 'ar' ? 'تكويد المخازن' : 'Warehouses'}</button>
+         <button type="button" class="aw-btn ${sub === 'items' ? 'aw-btn-primary' : 'aw-btn-outline'}" onclick="switchSubTab('inventory','items')">🏷️ ${AWADENO.lang === 'ar' ? 'تكويد الأصناف' : 'Items'}</button>
+       </div>
+   
+       ${sub === 'balances' ? `
+         <div class="aw-card" style="padding:18px;overflow-x:auto;">
+           <h3 style="margin:0 0 12px 0;">📦 ${AWADENO.lang === 'ar' ? 'أرصدة المخزون وتقييم المتوسط المترجح (IAS 2)' : 'Stock Balances (IAS 2)'}</h3>
+           <table class="aw-table">
+             <thead><tr><th>${AWADENO.lang === 'ar' ? 'الكود' : 'Code'}</th><th>${AWADENO.lang === 'ar' ? 'الصنف' : 'Item'}</th><th>${AWADENO.lang === 'ar' ? 'الرصيد' : 'Qty'}</th><th>${AWADENO.lang === 'ar' ? 'متوسط التكلفة' : 'Avg Cost'}</th><th>${AWADENO.lang === 'ar' ? 'القيمة' : 'Value'}</th></tr></thead>
+             <tbody>
+               ${AWADENO.items.length === 0 ? `<tr><td colspan="5" style="text-align:center;opacity:0.7;">—</td></tr>` :
+                 AWADENO.items.map((it) => {
+                   const s = itemSummary[it.id] || { qty: 0, avgCost: 0, totalCost: 0 };
+                   return `<tr><td>${escHtml(it.code)}</td><td>${escHtml(it.name)}</td><td>${fmtNum(s.qty, 2)}</td><td>${fmtNum(s.avgCost, 4)}</td><td style="font-weight:700;">${fmtNum(s.totalCost)}</td></tr>`;
+                 }).join('')
+               }
+             </tbody>
+           </table>
+         </div>
+       ` : ''}
+   
+       ${sub === 'stock_tx' ? `
+         <div class="aw-card" style="padding:18px;">
+           <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:12px;">
+             <h3 style="margin:0;">🔄 ${AWADENO.lang === 'ar' ? 'تسجيل أذون الإضافة والصرف المخزني' : 'Stock Vouchers (IN/OUT/RETURN)'}</h3>
+             <button type="button" class="aw-btn aw-btn-primary" onclick="openStockVoucherModal()">➕ ${AWADENO.lang === 'ar' ? 'تسجيل إذن مخزني' : 'New Stock Voucher'}</button>
+           </div>
+           <div style="overflow-x:auto;">
+             <table class="aw-table">
+               <thead><tr><th>${AWADENO.lang === 'ar' ? 'رقم الإذن' : 'Voucher #'}</th><th>${AWADENO.lang === 'ar' ? 'النوع' : 'Type'}</th><th>${AWADENO.lang === 'ar' ? 'التاريخ' : 'Date'}</th><th>${AWADENO.lang === 'ar' ? 'الكمية' : 'Qty'}</th><th>${AWADENO.lang === 'ar' ? 'إجراءات' : 'Actions'}</th></tr></thead>
+               <tbody>
+                 ${AWADENO.transactions.filter((tx) => getDocMeta(tx.type).domain === 'INVENTORY').map((tx) => `
+                   <tr>
+                     <td><strong>${escHtml(tx.docNo)}</strong></td>
+                     <td>${escHtml(AWADENO.lang === 'ar' ? getDocMeta(tx.type).ar : getDocMeta(tx.type).en)}</td>
+                     <td>${escHtml(tx.date)}</td>
+                     <td>${fmtNum(tx.qty, 2)}</td>
+                     <td style="display:flex;gap:6px;">
+                       <button type="button" class="aw-btn-sm" onclick="openStockVoucherModal('${tx.id}')">${t('editBtn')}</button>
+                       <button type="button" class="aw-btn-sm aw-btn-danger" onclick="deleteDocTx('${tx.id}')">${t('deleteBtn')}</button>
+                     </td>
+                   </tr>
+                 `).join('')}
+               </tbody>
+             </table>
+           </div>
+         </div>
+       ` : ''}
+   
+       ${sub === 'warehouses' ? `
+         <div class="aw-card" style="padding:18px;">
+           <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:12px;">
+             <h3 style="margin:0;">🏢 ${AWADENO.lang === 'ar' ? 'تكويد وإدارة المخازن' : 'Warehouses Coding'}</h3>
+             <button type="button" class="aw-btn aw-btn-primary" onclick="openWarehouseModal()">➕ ${AWADENO.lang === 'ar' ? 'تكويد مخزن جديد' : 'Add Warehouse'}</button>
+           </div>
+           <div style="overflow-x:auto;">
+             <table class="aw-table">
+               <thead><tr><th>${AWADENO.lang === 'ar' ? 'كود المخزن' : 'Code'}</th><th>${AWADENO.lang === 'ar' ? 'اسم المخزن' : 'Name'}</th><th>${AWADENO.lang === 'ar' ? 'الموقع' : 'Location'}</th><th>${AWADENO.lang === 'ar' ? 'إجراءات' : 'Actions'}</th></tr></thead>
+               <tbody>
+                 ${AWADENO.warehouses.map((wh) => `
+                   <tr>
+                     <td><strong>${escHtml(wh.code)}</strong></td>
+                     <td>${escHtml(wh.name)}</td>
+                     <td>${escHtml(wh.location || '-')}</td>
+                     <td style="display:flex;gap:6px;">
+                       <button type="button" class="aw-btn-sm" onclick="openWarehouseModal('${wh.id}')">${t('editBtn')}</button>
+                       <button type="button" class="aw-btn-sm aw-btn-danger" onclick="deleteWarehouseRecord('${wh.id}')">${t('deleteBtn')}</button>
+                     </td>
+                   </tr>
+                 `).join('')}
+               </tbody>
+             </table>
+           </div>
+         </div>
+       ` : ''}
+   
+       ${sub === 'items' ? `
+         <div class="aw-card" style="padding:18px;">
+           <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:12px;">
+             <h3 style="margin:0;">🏷️ ${AWADENO.lang === 'ar' ? 'تكويد الأصناف' : 'Items Coding'}</h3>
+             <button type="button" class="aw-btn aw-btn-primary" onclick="openAddItemModal()">➕ ${AWADENO.lang === 'ar' ? 'تكويد صنف جديد' : 'Add Item'}</button>
+           </div>
+           <div style="overflow-x:auto;">
+             <table class="aw-table">
+               <thead><tr><th>${AWADENO.lang === 'ar' ? 'الكود' : 'Code'}</th><th>${AWADENO.lang === 'ar' ? 'الاسم' : 'Name'}</th><th>${AWADENO.lang === 'ar' ? 'الوحدة' : 'Unit'}</th></tr></thead>
+               <tbody>${AWADENO.items.map((it) => `<tr><td>${escHtml(it.code)}</td><td>${escHtml(it.name)}</td><td>${escHtml(it.unit || 'قطعة')}</td></tr>`).join('')}</tbody>
+             </table>
+           </div>
+         </div>
+       ` : ''}
+     `;
+   }
+   
+   function renderPartnersDirectoryView() {
+     const filter = AWADENO.subTabs.partners;
+     const list = AWADENO.entities.filter((e) => filter === 'ALL' || e.type === filter);
+     return `
+       <div class="aw-card" style="padding:18px;">
+         <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:12px;">
+           <h2 style="margin:0;">🤝 ${AWADENO.lang === 'ar' ? 'العملاء والموردون' : 'Customers & Suppliers'}</h2>
+           <button type="button" class="aw-btn aw-btn-primary" onclick="openAddPartnerModal()">➕ ${AWADENO.lang === 'ar' ? 'تكويد جهة' : 'Add Partner'}</button>
+         </div>
+         <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px;">
+           <button type="button" class="aw-btn-sm ${filter === 'ALL' ? 'aw-btn-primary' : ''}" onclick="switchSubTab('partners','ALL')">${AWADENO.lang === 'ar' ? 'الكل' : 'All'}</button>
+           <button type="button" class="aw-btn-sm ${filter === 'CUSTOMER' ? 'aw-btn-primary' : ''}" onclick="switchSubTab('partners','CUSTOMER')">${AWADENO.lang === 'ar' ? 'عملاء' : 'Customers'}</button>
+           <button type="button" class="aw-btn-sm ${filter === 'SUPPLIER' ? 'aw-btn-primary' : ''}" onclick="switchSubTab('partners','SUPPLIER')">${AWADENO.lang === 'ar' ? 'موردون' : 'Suppliers'}</button>
+         </div>
+         <div style="overflow-x:auto;">
+           <table class="aw-table">
+             <thead><tr><th>${AWADENO.lang === 'ar' ? 'الكود' : 'Code'}</th><th>${AWADENO.lang === 'ar' ? 'الاسم' : 'Name'}</th><th>${AWADENO.lang === 'ar' ? 'النوع' : 'Type'}</th></tr></thead>
+             <tbody>${list.map((p) => `<tr><td>${escHtml(p.code)}</td><td>${escHtml(p.name)}</td><td>${escHtml(p.type)}</td></tr>`).join('')}</tbody>
+           </table>
+         </div>
+       </div>
+     `;
+   }
+   
+   function renderTaxSummaryView() {
+     const balances = getAllAccountBalances();
+     const vatIn = balances['1105']?.netBalance || 0;
+     const vatOut = balances['2102']?.netBalance || 0;
+     return `
+       <div class="aw-card" style="padding:18px;">
+         <h2 style="margin:0 0 12px 0;">🏛️ ${AWADENO.lang === 'ar' ? 'ملخص ضريبة القيمة المضافة' : 'VAT Reconciliation'}</h2>
+         <div class="aw-kpi-grid">
+           <div class="aw-kpi-card"><div class="aw-kpi-label">${AWADENO.lang === 'ar' ? 'ضريبة مخرجات' : 'VAT Output'}</div><div class="aw-kpi-val" style="color:#ec4899;">${fmtNum(vatOut)}</div></div>
+           <div class="aw-kpi-card"><div class="aw-kpi-label">${AWADENO.lang === 'ar' ? 'ضريبة مدخلات' : 'VAT Input'}</div><div class="aw-kpi-val" style="color:#0284c7;">${fmtNum(vatIn)}</div></div>
+           <div class="aw-kpi-card"><div class="aw-kpi-label">${AWADENO.lang === 'ar' ? 'الصافي المستحق' : 'Net Payable'}</div><div class="aw-kpi-val" style="color:#eab308;">${fmtNum(vatOut - vatIn)}</div></div>
+         </div>
+       </div>
+     `;
+   }
+   
+   function renderUnifiedReportsHub() {
+     return `
+       <div class="aw-card" style="padding:18px;">
+         <h2 style="margin:0 0 12px 0;">📈 ${AWADENO.lang === 'ar' ? 'مركز التقارير الموحد' : 'Unified Reports Center'}</h2>
+         <div style="display:flex;gap:8px;flex-wrap:wrap;">
+           <button type="button" class="aw-btn aw-btn-primary" onclick="openCashFlowStatement()">💸 ${AWADENO.lang === 'ar' ? 'قائمة التدفقات النقدية' : 'Cash Flows'}</button>
+           <button type="button" class="aw-btn aw-btn-outline" onclick="AWADENO.currentTab='accounts'; AWADENO.subTabs.accounts='income_stmt'; renderApp();">📊 ${AWADENO.lang === 'ar' ? 'قائمة الدخل' : 'Income'}</button>
+           <button type="button" class="aw-btn aw-btn-outline" onclick="AWADENO.currentTab='accounts'; AWADENO.subTabs.accounts='balance_sheet'; renderApp();">🏛️ ${AWADENO.lang === 'ar' ? 'المركز المالي' : 'Balance Sheet'}</button>
+           <button type="button" class="aw-btn aw-btn-outline" onclick="openAccountStatement('1101')">📑 ${AWADENO.lang === 'ar' ? 'كشف حساب' : 'Statement'}</button>
+         </div>
+       </div>
+     `;
+   }
+   
+   function renderSettingsView() {
+     return `
+       <div class="aw-card" style="padding:18px;">
+         <h2 style="margin:0 0 10px 0;">⚙️ ${AWADENO.lang === 'ar' ? 'إعدادات النظام والنسخ' : 'System Settings & Backup'}</h2>
+         <p style="margin:0 0 14px 0;font-size:0.85rem;opacity:0.85;">
+           Supabase: <strong>${escHtml(AWADENO.syncStatus.state)}</strong> ${AWADENO.syncStatus.lastSyncAt ? `(${escHtml(AWADENO.syncStatus.lastSyncAt)})` : ''}
+         </p>
+         <div style="display:flex;gap:8px;flex-wrap:wrap;">
+           <button type="button" class="aw-btn aw-btn-primary" onclick="pushSnapshotToSupabase(true)">☁️ ${AWADENO.lang === 'ar' ? 'مزامنة إلى Supabase' : 'Sync to Supabase'}</button>
+           <button type="button" class="aw-btn aw-btn-outline" onclick="pullSnapshotFromSupabase(true)">⬇️ ${AWADENO.lang === 'ar' ? 'سحب من Supabase' : 'Pull from Supabase'}</button>
+           <button type="button" class="aw-btn aw-btn-success" onclick="downloadJsonBackup()">💾 JSON</button>
+         </div>
+       </div>
+     `;
+   }
+   
+   /* =========================================================
+      MODALS & EXCEL EXPORTERS
+      ========================================================= */
+   
+   function ensureModalContainer() {
+     let el = $('awadeno-modal-root');
+     if (!el) {
+       el = document.createElement('div');
+       el.id = 'awadeno-modal-root';
+       document.body.appendChild(el);
+     }
+     return el;
+   }
+   
+   window.closeAwadenoModal = function () {
+     const el = $('awadeno-modal-root');
+     if (el) el.innerHTML = '';
+   };
+   
+   window.openWarehouseModal = function (editId = null) {
+     const existing = editId ? AWADENO.warehouses.find((w) => w.id === editId) : null;
+     const root = ensureModalContainer();
+     root.innerHTML = `
+       <div style="position:fixed;inset:0;background:rgba(0,0,0,0.65);display:flex;align-items:center;justify-content:center;z-index:9999;padding:14px;">
+         <div class="aw-card" style="width:100%;max-width:430px;padding:18px;">
+           <h3 style="margin:0 0 12px 0;">🏢 ${existing ? (AWADENO.lang === 'ar' ? 'تعديل مخزن' : 'Edit Warehouse') : (AWADENO.lang === 'ar' ? 'تكويد مخزن جديد' : 'New Warehouse')}</h3>
+           <div style="display:grid;gap:10px;">
+             <input id="wh-code" class="aw-input" value="${existing ? escHtml(existing.code) : ''}" placeholder="${AWADENO.lang === 'ar' ? 'كود المخزن (مثال: WH-02)' : 'Code'}" />
+             <input id="wh-name" class="aw-input" value="${existing ? escHtml(existing.name) : ''}" placeholder="${AWADENO.lang === 'ar' ? 'اسم المخزن' : 'Name'}" />
+             <input id="wh-loc" class="aw-input" value="${existing ? escHtml(existing.location || '') : ''}" placeholder="${AWADENO.lang === 'ar' ? 'الموقع / الفرع' : 'Location'}" />
+           </div>
+           <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:14px;">
+             <button type="button" class="aw-btn aw-btn-outline" onclick="closeAwadenoModal()">${t('cancelBtn')}</button>
+             <button type="button" class="aw-btn aw-btn-primary" onclick="submitWarehouseModal('${editId || ''}')">${t('saveBtn')}</button>
+           </div>
+         </div>
+       </div>
+     `;
+   };
+   
+   window.submitWarehouseModal = function (editId) {
+     const ok = window.saveWarehouseRecord({
+       id: editId || null,
+       code: $('wh-code').value,
+       name: $('wh-name').value,
+       location: $('wh-loc').value
+     });
+     if (ok) closeAwadenoModal();
+   };
+   
+   window.openCashVoucherModal = function (type = 'CASH_RECEIPT', editId = null) {
+     const existing = editId ? AWADENO.cashVouchers.find((v) => v.id === editId) : null;
+     const activeType = existing ? existing.type : type;
+     const isRec = activeType === 'CASH_RECEIPT';
+     const defaultTreasury = existing?.treasuryAccount || '1101';
+     const defaultContra = existing?.contraAccount || '';
+   
+     const root = ensureModalContainer();
+     root.innerHTML = `
+       <div style="position:fixed;inset:0;background:rgba(0,0,0,0.65);display:flex;align-items:center;justify-content:center;z-index:9999;padding:14px;">
+         <div class="aw-card" style="width:100%;max-width:480px;padding:18px;">
+           <h3 style="margin:0 0 12px 0;color:${isRec ? '#10b981' : '#ef4444'};">
+             ${isRec ? (AWADENO.lang === 'ar' ? '📥 سند استلام نقدية' : '📥 Cash Receipt Voucher') : (AWADENO.lang === 'ar' ? '📤 سند صرف نقدية' : '📤 Cash Payment Voucher')}
+           </h3>
+           <div style="display:grid;gap:10px;">
+             <select id="vch-type" class="aw-input">
+               <option value="CASH_RECEIPT" ${isRec ? 'selected' : ''}>${AWADENO.lang === 'ar' ? 'سند استلام نقدية (قبض)' : 'Cash Receipt'}</option>
+               <option value="CASH_PAYMENT" ${!isRec ? 'selected' : ''}>${AWADENO.lang === 'ar' ? 'سند صرف نقدية (دفع)' : 'Cash Payment'}</option>
+             </select>
+             <input id="vch-date" type="date" class="aw-input" value="${existing ? existing.date : new Date().toISOString().slice(0, 10)}" />
+             ${renderAccountSearchInput('vch-treasury-input', defaultTreasury, AWADENO.lang === 'ar' ? 'حساب الخزينة / البنك (ابحث بالكود أو الاسم):' : 'Cash/Bank Account:')}
+             ${renderAccountSearchInput('vch-contra-input', defaultContra, AWADENO.lang === 'ar' ? 'الحساب المقابل (ابحث بالكود أو الاسم):' : 'Contra GL Account:')}
+             <input id="vch-amount" type="number" step="0.01" class="aw-input" value="${existing ? existing.amount : ''}" placeholder="${AWADENO.lang === 'ar' ? 'المبلغ (EGP)' : 'Amount'}" />
+             <input id="vch-notes" type="text" class="aw-input" value="${existing ? escHtml(existing.notes) : ''}" placeholder="${AWADENO.lang === 'ar' ? 'البيان / الشرح' : 'Notes'}" />
+           </div>
+           <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:14px;">
+             <button type="button" class="aw-btn aw-btn-outline" onclick="closeAwadenoModal()">${t('cancelBtn')}</button>
+             <button type="button" class="aw-btn aw-btn-primary" onclick="submitCashVoucherModal('${editId || ''}')">${t('saveBtn')}</button>
+           </div>
+         </div>
+       </div>
+     `;
+   };
+   
+   window.submitCashVoucherModal = function (editId) {
+     const treasuryCode = extractAccountCodeFromInput($('vch-treasury-input').value);
+     const contraCode = extractAccountCodeFromInput($('vch-contra-input').value);
+     const ok = window.saveCashVoucher({
+       id: editId || null,
+       type: $('vch-type').value,
+       date: $('vch-date').value,
+       treasuryAccount: treasuryCode,
+       contraAccount: contraCode,
+       amount: Number($('vch-amount').value),
+       notes: $('vch-notes').value
+     });
+     if (ok) closeAwadenoModal();
+   };
+   
+   window.openManualJournalModal = function (editId = null) {
+     const existing = editId ? AWADENO.journalEntries.find((j) => j.id === editId) : null;
+     const drLine = existing?.lines.find((l) => l.debit > 0);
+     const crLine = existing?.lines.find((l) => l.credit > 0);
+     const amtVal = drLine?.debit || crLine?.credit || '';
+   
+     const root = ensureModalContainer();
+     root.innerHTML = `
+       <div style="position:fixed;inset:0;background:rgba(0,0,0,0.65);display:flex;align-items:center;justify-content:center;z-index:9999;padding:14px;">
+         <div class="aw-card" style="width:100%;max-width:490px;padding:18px;">
+           <h3 style="margin:0 0 12px 0;">📒 ${AWADENO.lang === 'ar' ? 'قيد يومية يدوي متوازن' : 'Manual Journal Entry'}</h3>
+           <div style="display:grid;gap:10px;">
+             <input id="je-date" type="date" class="aw-input" value="${existing ? existing.date : new Date().toISOString().slice(0, 10)}" />
+             ${renderAccountSearchInput('je-dr-input', drLine?.accountCode || '', AWADENO.lang === 'ar' ? 'الحساب المدين (ابحث بالكود أو الاسم):' : 'Debit Account:')}
+             ${renderAccountSearchInput('je-cr-input', crLine?.accountCode || '', AWADENO.lang === 'ar' ? 'الحساب الدائن (ابحث بالكود أو الاسم):' : 'Credit Account:')}
+             <input id="je-amount" type="number" step="0.01" class="aw-input" value="${amtVal}" placeholder="${AWADENO.lang === 'ar' ? 'المبلغ (EGP)' : 'Amount'}" />
+             <input id="je-desc" type="text" class="aw-input" value="${existing ? escHtml(existing.description) : ''}" placeholder="${AWADENO.lang === 'ar' ? 'شرح القيد' : 'Description'}" />
+           </div>
+           <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:14px;">
+             <button type="button" class="aw-btn aw-btn-outline" onclick="closeAwadenoModal()">${t('cancelBtn')}</button>
+             <button type="button" class="aw-btn aw-btn-primary" onclick="submitManualJournalModal('${editId || ''}')">${t('saveBtn')}</button>
+           </div>
+         </div>
+       </div>
+     `;
+   };
+   
+   window.submitManualJournalModal = function (editId) {
+     const drCode = extractAccountCodeFromInput($('je-dr-input').value);
+     const crCode = extractAccountCodeFromInput($('je-cr-input').value);
+     const amt = Number($('je-amount').value || 0);
+     const desc = $('je-desc').value.trim() || (AWADENO.lang === 'ar' ? 'قيد يومية يدوي' : 'Manual Journal Entry');
+   
+     if (!drCode || !crCode || drCode === crCode) return alert('يرجى اختيار حساب مدين وحساب دائن مختلفين.');
+     if (amt <= 0) return alert('يرجى إدخال مبلغ صحيح أكبر من صفر.');
+   
+     const sourceId = editId ? (AWADENO.journalEntries.find((j) => j.id === editId)?.sourceId || editId) : uid('MJE');
+     postJournalEntry({
+       sourceId,
+       sourceType: 'MANUAL_JE',
+       date: $('je-date').value,
+       reference: sourceId,
+       description: desc,
+       lines: [
+         { accountCode: drCode, debit: amt, credit: 0, memo: desc },
+         { accountCode: crCode, debit: 0, credit: amt, memo: desc }
+       ]
+     });
+     persistAllData();
+     closeAwadenoModal();
+     renderApp();
+   };
+   
+   window.openAddAccountModal = function () {
+     const root = ensureModalContainer();
+     root.innerHTML = `
+       <div style="position:fixed;inset:0;background:rgba(0,0,0,0.65);display:flex;align-items:center;justify-content:center;z-index:9999;padding:14px;">
+         <div class="aw-card" style="width:100%;max-width:440px;padding:18px;">
+           <h3 style="margin:0 0 12px 0;">➕ ${AWADENO.lang === 'ar' ? 'إضافة حساب' : 'Add Account'}</h3>
+           <div style="display:grid;gap:10px;">
+             <input id="acc-code" class="aw-input" placeholder="${AWADENO.lang === 'ar' ? 'كود الحساب' : 'Code'}" />
+             <input id="acc-ar" class="aw-input" placeholder="${AWADENO.lang === 'ar' ? 'اسم الحساب بالعربية' : 'Arabic Name'}" />
+             <input id="acc-en" class="aw-input" placeholder="${AWADENO.lang === 'ar' ? 'اسم الحساب بالإنجليزية' : 'English Name'}" />
+             <select id="acc-cat" class="aw-input">
+               <option value="ASSET">ASSET</option>
+               <option value="LIABILITY">LIABILITY</option>
+               <option value="EQUITY">EQUITY</option>
+               <option value="REVENUE">REVENUE</option>
+               <option value="EXPENSE">EXPENSE</option>
+             </select>
+             <select id="acc-norm" class="aw-input">
+               <option value="DEBIT">DEBIT</option>
+               <option value="CREDIT">CREDIT</option>
+             </select>
+             <label style="font-size:0.84rem;"><input id="acc-cash" type="checkbox" /> ${AWADENO.lang === 'ar' ? 'حساب خزينة أو بنك' : 'Cash / Bank Account'}</label>
+           </div>
+           <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:14px;">
+             <button type="button" class="aw-btn aw-btn-outline" onclick="closeAwadenoModal()">${t('cancelBtn')}</button>
+             <button type="button" class="aw-btn aw-btn-primary" onclick="submitAddAccountModal()">${t('saveBtn')}</button>
+           </div>
+         </div>
+       </div>
+     `;
+   };
+   
+   window.submitAddAccountModal = function () {
+     const code = $('acc-code').value.trim();
+     const name_ar = $('acc-ar').value.trim();
+     if (!code || !name_ar) return alert('يرجى إدخال الكود والاسم.');
+     const isCash = $('acc-cash').checked;
+     AWADENO.accounts.push({
+       code, name_ar, name_en: $('acc-en').value.trim() || name_ar,
+       category: $('acc-cat').value,
+       cash_flow_type: isCash ? 'CASH' : 'OPERATING',
+       normal_balance: $('acc-norm').value,
+       opening_balance: 0,
+       is_cash_bank: isCash
+     });
+     persistAllData();
+     closeAwadenoModal();
+     renderApp();
+   };
+   
+   window.openAddPartnerModal = function () {
+     const root = ensureModalContainer();
+     root.innerHTML = `
+       <div style="position:fixed;inset:0;background:rgba(0,0,0,0.65);display:flex;align-items:center;justify-content:center;z-index:9999;padding:14px;">
+         <div class="aw-card" style="width:100%;max-width:420px;padding:18px;">
+           <h3 style="margin:0 0 12px 0;">🤝 ${AWADENO.lang === 'ar' ? 'تكويد جهة' : 'Add Partner'}</h3>
+           <div style="display:grid;gap:10px;">
+             <input id="prt-code" class="aw-input" placeholder="${AWADENO.lang === 'ar' ? 'الكود' : 'Code'}" />
+             <input id="prt-name" class="aw-input" placeholder="${AWADENO.lang === 'ar' ? 'الاسم' : 'Name'}" />
+             <select id="prt-type" class="aw-input">
+               <option value="CUSTOMER">CUSTOMER</option>
+               <option value="SUPPLIER">SUPPLIER</option>
+             </select>
+           </div>
+           <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:14px;">
+             <button type="button" class="aw-btn aw-btn-outline" onclick="closeAwadenoModal()">${t('cancelBtn')}</button>
+             <button type="button" class="aw-btn aw-btn-primary" onclick="submitAddPartnerModal()">${t('saveBtn')}</button>
+           </div>
+         </div>
+       </div>
+     `;
+   };
+   
+   window.submitAddPartnerModal = function () {
+     const code = $('prt-code').value.trim();
+     const name = $('prt-name').value.trim();
+     if (!code || !name) return;
+     AWADENO.entities.push({ id: uid('ENT'), code, name, type: $('prt-type').value });
+     persistAllData();
+     closeAwadenoModal();
+     renderApp();
+   };
+   
+   window.openAddItemModal = function () {
+     const root = ensureModalContainer();
+     root.innerHTML = `
+       <div style="position:fixed;inset:0;background:rgba(0,0,0,0.65);display:flex;align-items:center;justify-content:center;z-index:9999;padding:14px;">
+         <div class="aw-card" style="width:100%;max-width:420px;padding:18px;">
+           <h3 style="margin:0 0 12px 0;">🏷️ ${AWADENO.lang === 'ar' ? 'تكويد صنف' : 'Add Item'}</h3>
+           <div style="display:grid;gap:10px;">
+             <input id="itm-code" class="aw-input" placeholder="${AWADENO.lang === 'ar' ? 'كود الصنف' : 'Code'}" />
+             <input id="itm-name" class="aw-input" placeholder="${AWADENO.lang === 'ar' ? 'اسم الصنف' : 'Name'}" />
+             <input id="itm-unit" class="aw-input" value="قطعة" placeholder="${AWADENO.lang === 'ar' ? 'الوحدة' : 'Unit'}" />
+           </div>
+           <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:14px;">
+             <button type="button" class="aw-btn aw-btn-outline" onclick="closeAwadenoModal()">${t('cancelBtn')}</button>
+             <button type="button" class="aw-btn aw-btn-primary" onclick="submitAddItemModal()">${t('saveBtn')}</button>
+           </div>
+         </div>
+       </div>
+     `;
+   };
+   
+   window.submitAddItemModal = function () {
+     const code = $('itm-code').value.trim();
+     const name = $('itm-name').value.trim();
+     if (!code || !name) return;
+     AWADENO.items.push({ id: uid('ITM'), code, name, unit: $('itm-unit').value.trim() || 'قطعة' });
+     persistAllData();
+     closeAwadenoModal();
+     renderApp();
+   };
+   
+   window.openCommercialModal = function (domain, editId = null) {
+     if (!AWADENO.items.length) return alert(AWADENO.lang === 'ar' ? 'يرجى تكويد صنف أولاً من بند الأصناف.' : 'Please add an item first.');
+     const existing = editId ? AWADENO.transactions.find((x) => x.id === editId) : null;
+     const isSales = domain === 'SALES';
+     const types = isSales
+       ? [
+           { code: 'QUOTATION', label: AWADENO.lang === 'ar' ? 'عرض سعر' : 'Quotation' },
+           { code: 'SALES_ORDER', label: AWADENO.lang === 'ar' ? 'أمر بيع' : 'Sales Order' },
+           { code: 'SALE', label: AWADENO.lang === 'ar' ? 'فاتورة مبيعات (-)' : 'Sales Invoice (-)' },
+           { code: 'SALES_RETURN', label: AWADENO.lang === 'ar' ? 'مردود مبيعات (+)' : 'Sales Return (+)' }
+         ]
+       : [
+           { code: 'PURCHASE_REQ', label: AWADENO.lang === 'ar' ? 'طلب شراء' : 'Requisition' },
+           { code: 'PURCHASE_ORDER', label: AWADENO.lang === 'ar' ? 'أمر توريد' : 'Purchase Order' },
+           { code: 'PURCHASE', label: AWADENO.lang === 'ar' ? 'فاتورة مشتريات (+)' : 'Purchase Invoice (+)' },
+           { code: 'PURCHASE_RETURN', label: AWADENO.lang === 'ar' ? 'مردود مشتريات (-)' : 'Purchase Return (-)' }
+         ];
+   
+     const root = ensureModalContainer();
+     root.innerHTML = `
+       <div style="position:fixed;inset:0;background:rgba(0,0,0,0.65);display:flex;align-items:center;justify-content:center;z-index:9999;padding:14px;">
+         <div class="aw-card" style="width:100%;max-width:450px;padding:18px;">
+           <h3 style="margin:0 0 12px 0;">${isSales ? '🧾' : '🛍️'} ${AWADENO.lang === 'ar' ? 'مستند دورة تجارية' : 'Commercial Doc'}</h3>
+           <div style="display:grid;gap:10px;">
+             <select id="doc-type" class="aw-input">${types.map((tp) => `<option value="${tp.code}" ${existing?.type === tp.code ? 'selected' : ''}>${tp.label}</option>`).join('')}</select>
+             <input id="doc-date" type="date" class="aw-input" value="${existing ? existing.date : new Date().toISOString().slice(0, 10)}" />
+             <select id="doc-wh" class="aw-input">${AWADENO.warehouses.map((w) => `<option value="${w.id}" ${existing?.warehouseId === w.id ? 'selected' : ''}>${w.code} — ${escHtml(w.name)}</option>`).join('')}</select>
+             <select id="doc-item" class="aw-input">${AWADENO.items.map((it) => `<option value="${it.id}" ${existing?.itemId === it.id ? 'selected' : ''}>${it.code} — ${escHtml(it.name)}</option>`).join('')}</select>
+             <input id="doc-qty" type="number" step="0.01" class="aw-input" value="${existing ? existing.qty : ''}" placeholder="${AWADENO.lang === 'ar' ? 'الكمية' : 'Qty'}" />
+             <input id="doc-price" type="number" step="0.01" class="aw-input" value="${existing ? existing.unitPrice : ''}" placeholder="${AWADENO.lang === 'ar' ? 'سعر الوحدة' : 'Unit Price'}" />
+             <input id="doc-vat" type="number" step="0.01" class="aw-input" value="${existing ? existing.vatRate : 14}" placeholder="VAT %" />
+           </div>
+           <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:14px;">
+             <button type="button" class="aw-btn aw-btn-outline" onclick="closeAwadenoModal()">${t('cancelBtn')}</button>
+             <button type="button" class="aw-btn aw-btn-primary" onclick="submitCommercialModal('${editId || ''}')">${t('saveBtn')}</button>
+           </div>
+         </div>
+       </div>
+     `;
+   };
+   
+   window.submitCommercialModal = function (editId) {
+     window.saveCommercialOrStockTx({
+       id: editId || null,
+       type: $('doc-type').value,
+       date: $('doc-date').value,
+       warehouseId: $('doc-wh').value,
+       itemId: $('doc-item').value,
+       qty: Number($('doc-qty').value),
+       unitPrice: Number($('doc-price').value),
+       vatRate: Number($('doc-vat').value)
+     });
+     closeAwadenoModal();
+   };
+   
+   window.openStockVoucherModal = function (editId = null) {
+     if (!AWADENO.items.length) return alert(AWADENO.lang === 'ar' ? 'يرجى تكويد صنف أولاً من بند الأصناف.' : 'Please add an item first.');
+     const existing = editId ? AWADENO.transactions.find((x) => x.id === editId) : null;
+     const root = ensureModalContainer();
+     root.innerHTML = `
+       <div style="position:fixed;inset:0;background:rgba(0,0,0,0.65);display:flex;align-items:center;justify-content:center;z-index:9999;padding:14px;">
+         <div class="aw-card" style="width:100%;max-width:440px;padding:18px;">
+           <h3 style="margin:0 0 12px 0;">🔄 ${AWADENO.lang === 'ar' ? 'إذن حركة مخزنية' : 'Stock Voucher'}</h3>
+           <div style="display:grid;gap:10px;">
+             <select id="stk-type" class="aw-input">
+               <option value="IN" ${existing?.type === 'IN' ? 'selected' : ''}>${AWADENO.lang === 'ar' ? 'إذن إضافة مخزنية (+)' : 'Stock In (+)'}</option>
+               <option value="OUT" ${existing?.type === 'OUT' ? 'selected' : ''}>${AWADENO.lang === 'ar' ? 'إذن صرف مخزني (-)' : 'Stock Out (-)'}</option>
+               <option value="DEPT_RETURN" ${existing?.type === 'DEPT_RETURN' ? 'selected' : ''}>${AWADENO.lang === 'ar' ? 'مرتجع من الأقسام (+)' : 'Dept Return (+)'}</option>
+             </select>
+             <input id="stk-date" type="date" class="aw-input" value="${existing ? existing.date : new Date().toISOString().slice(0, 10)}" />
+             <select id="stk-wh" class="aw-input">${AWADENO.warehouses.map((w) => `<option value="${w.id}" ${existing?.warehouseId === w.id ? 'selected' : ''}>${w.code} — ${escHtml(w.name)}</option>`).join('')}</select>
+             <select id="stk-item" class="aw-input">${AWADENO.items.map((it) => `<option value="${it.id}" ${existing?.itemId === it.id ? 'selected' : ''}>${it.code} — ${escHtml(it.name)}</option>`).join('')}</select>
+             <input id="stk-qty" type="number" step="0.01" class="aw-input" value="${existing ? existing.qty : ''}" placeholder="${AWADENO.lang === 'ar' ? 'الكمية' : 'Qty'}" />
+             <input id="stk-price" type="number" step="0.01" class="aw-input" value="${existing ? existing.unitPrice : ''}" placeholder="${AWADENO.lang === 'ar' ? 'التكلفة' : 'Unit Cost'}" />
+           </div>
+           <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:14px;">
+             <button type="button" class="aw-btn aw-btn-outline" onclick="closeAwadenoModal()">${t('cancelBtn')}</button>
+             <button type="button" class="aw-btn aw-btn-primary" onclick="submitStockVoucherModal('${editId || ''}')">${t('saveBtn')}</button>
+           </div>
+         </div>
+       </div>
+     `;
+   };
+   
+   window.submitStockVoucherModal = function (editId) {
+     window.saveCommercialOrStockTx({
+       id: editId || null,
+       type: $('stk-type').value,
+       date: $('stk-date').value,
+       warehouseId: $('stk-wh').value,
+       itemId: $('stk-item').value,
+       qty: Number($('stk-qty').value),
+       unitPrice: Number($('stk-price').value)
+     });
+     closeAwadenoModal();
+   };
+   
+   window.exportVouchersExcel = function () {
+     window.exportToExcelSheet('Cash_Vouchers', 'Vouchers', ['Voucher', 'Date', 'Type', 'Contra', 'Amount'],
+       AWADENO.cashVouchers.map((v) => [v.voucherNo, v.date, v.type, getAccountName(v.contraAccount), v.amount]));
+   };
+   
+   window.exportStatementExcel = function () {
+     const { accountCode, fromDate, toDate } = AWADENO.statementFilters;
+     const stmt = computeAccountStatement(accountCode, fromDate, toDate);
+     if (!stmt) return;
+     window.exportToExcelSheet(`Statement_${accountCode}`, 'Statement', ['Date', 'Ref', 'Desc', 'Debit', 'Credit', 'Balance'],
+       stmt.movements.map((m) => [m.date, m.reference, m.description, m.debit, m.credit, m.runningBalance]));
+   };
+   
+   window.exportCashFlowExcel = function () {
+     const { fromDate, toDate } = AWADENO.cashFlowFilters;
+     const cf = computeStatementOfCashFlows(fromDate, toDate);
+     window.exportToExcelSheet('Cash_Flow_IAS7', 'CashFlow', ['Activity', 'Net'], [
+       ['Operating', cf.operating.netCash],
+       ['Investing', cf.investing.netCash],
+       ['Financing', cf.financing.netCash],
+       ['Closing Cash', cf.closingCash]
+     ]);
+   };
+   
+   window.exportIncomeStatementExcel = function () {
+     const pnl = computeIncomeStatement();
+     window.exportToExcelSheet('Income_Statement', 'Income', ['Item', 'Amount'], [
+       ['Net Sales', pnl.netSales],
+       ['COGS', pnl.cogs],
+       ['Gross Profit', pnl.grossProfit],
+       ['Net Profit', pnl.netProfit]
+     ]);
+   };
+   
+   window.downloadJsonBackup = function () {
+     const blob = new Blob([JSON.stringify({
+       accounts: AWADENO.accounts,
+       journalEntries: AWADENO.journalEntries,
+       cashVouchers: AWADENO.cashVouchers,
+       warehouses: AWADENO.warehouses,
+       items: AWADENO.items,
+       entities: AWADENO.entities,
+       transactions: AWADENO.transactions
+     }, null, 2)], { type: 'application/json' });
+     const url = URL.createObjectURL(blob);
+     const a = document.createElement('a');
+     a.href = url;
+     a.download = `AWADENO_Backup_${new Date().toISOString().slice(0, 10)}.json`;
+     a.click();
+     URL.revokeObjectURL(url);
+   };
+   
+   /* =========================================================
+      ROLES & GRANULAR PERMISSIONS ENGINE (RBAC) + AUDIT LOG
+      ========================================================= */
+   
+   const ROLE_TEMPLATES = {
+     ADMIN: {
+       label_ar: 'مدير النظام (صلاحيات كاملة)',
+       label_en: 'System Admin (Full Control)',
+       modules: ['dashboard', 'accounts', 'treasury', 'sales', 'purchases', 'inventory', 'partners', 'tax', 'reports', 'settings', 'permissions'],
+       actions: { create: true, edit: true, delete: true, sync: true, export: true }
+     },
+     ACCOUNTANT: {
+       label_ar: 'محاسب عام / رئيس حسابات',
+       label_en: 'General / Chief Accountant',
+       modules: ['dashboard', 'accounts', 'treasury', 'sales', 'purchases', 'inventory', 'partners', 'tax', 'reports'],
+       actions: { create: true, edit: true, delete: false, sync: true, export: true }
+     },
+     TREASURY: {
+       label_ar: 'مسؤول خزينة وبنوك',
+       label_en: 'Treasury & Cash Officer',
+       modules: ['dashboard', 'treasury', 'accounts', 'reports'],
+       actions: { create: true, edit: true, delete: false, sync: false, export: true }
+     },
+     COMMERCIAL: {
+       label_ar: 'مسؤول مبيعات ومشتريات ومخازن',
+       label_en: 'Sales, Purchases & Stock Officer',
+       modules: ['dashboard', 'sales', 'purchases', 'inventory', 'partners', 'reports'],
+       actions: { create: true, edit: true, delete: false, sync: false, export: true }
+     },
+     VIEWER: {
+       label_ar: 'مراجع / عرض فقط',
+       label_en: 'Viewer (Read-Only)',
+       modules: ['dashboard', 'accounts', 'treasury', 'sales', 'purchases', 'inventory', 'partners', 'tax', 'reports'],
+       actions: { create: false, edit: false, delete: false, sync: false, export: true }
+     }
+   };
+   
+   const DEFAULT_SYSTEM_USERS = [
+     {
+       id: 'USR-ADMIN',
+       name: 'مدير النظام العام',
+       email: 'admin@awadeno.local',
+       role: 'ADMIN',
+       active: true,
+       allowedModules: [...ROLE_TEMPLATES.ADMIN.modules],
+       actions: { ...ROLE_TEMPLATES.ADMIN.actions }
+     },
+     {
+       id: 'USR-ACC',
+       name: 'محاسب عام',
+       email: 'accountant@awadeno.local',
+       role: 'ACCOUNTANT',
+       active: true,
+       allowedModules: [...ROLE_TEMPLATES.ACCOUNTANT.modules],
+       actions: { ...ROLE_TEMPLATES.ACCOUNTANT.actions }
+     },
+     {
+       id: 'USR-VIEW',
+       name: 'مراجع مالي (عرض فقط)',
+       email: 'viewer@awadeno.local',
+       role: 'VIEWER',
+       active: true,
+       allowedModules: [...ROLE_TEMPLATES.VIEWER.modules],
+       actions: { ...ROLE_TEMPLATES.VIEWER.actions }
+     }
+   ];
+   
+   function loadSystemUsers() {
+     const saved = safeGetStorage(STORAGE_KEYS.users, null);
+     AWADENO.systemUsers = Array.isArray(saved) && saved.length ? saved : structuredClone(DEFAULT_SYSTEM_USERS);
+     const savedAudit = safeGetStorage(STORAGE_KEYS.audit, []);
+     AWADENO.roleAuditLog = Array.isArray(savedAudit) ? savedAudit : [];
+   }
+   
+   function persistSystemUsers() {
+     safeSetStorage(STORAGE_KEYS.users, AWADENO.systemUsers);
+     safeSetStorage(STORAGE_KEYS.audit, AWADENO.roleAuditLog);
+   }
+   
+   function recordRoleAudit({ actionType, targetUser, details }) {
+     const actor = getCurrentUserProfile();
+     const entry = {
+       id: uid('AUD'),
+       timestamp: new Date().toISOString().replace('T', ' ').slice(0, 19),
+       changedBy: actor ? `${actor.name} (${actor.email})` : (AWADENO.user?.email || 'System'),
+       actionType,
+       targetUser: targetUser || '-',
+       details: details || ''
+     };
+     AWADENO.roleAuditLog.unshift(entry);
+     if (AWADENO.roleAuditLog.length > 200) {
+       AWADENO.roleAuditLog = AWADENO.roleAuditLog.slice(0, 200);
+     }
+   }
+   
+   function getCurrentUserProfile() {
+     if (!AWADENO.user) return null;
+     const matched = AWADENO.systemUsers.find(
+       (u) => String(u.email || '').toLowerCase() === String(AWADENO.user.email || '').toLowerCase()
+     );
+     if (matched) return matched;
+     return {
+       id: 'USR-CURRENT',
+       name: AWADENO.user.name || AWADENO.user.email,
+       email: AWADENO.user.email,
+       role: 'ADMIN',
+       active: true,
+       allowedModules: [...ROLE_TEMPLATES.ADMIN.modules],
+       actions: { ...ROLE_TEMPLATES.ADMIN.actions }
+     };
+   }
+   
+   function hasModulePermission(modId) {
+     const prof = getCurrentUserProfile();
+     if (!prof || prof.active === false) return false;
+     if (prof.role === 'ADMIN') return true;
+     return Array.isArray(prof.allowedModules) && prof.allowedModules.includes(modId);
+   }
+   
+   function hasActionPermission(actionName) {
+     const prof = getCurrentUserProfile();
+     if (!prof || prof.active === false) return false;
+     if (prof.role === 'ADMIN') return true;
+     return Boolean(prof.actions && prof.actions[actionName]);
+   }
+   
+   function guardAction(actionName, labelAr = 'هذا الإجراء') {
+     if (hasActionPermission(actionName)) return true;
+     alert(AWADENO.lang === 'ar'
+       ? `⛔ لا تملك صلاحية تنفيذ (${labelAr}) وفق إعدادات المستخدم الحالية.`
+       : `⛔ Permission denied for (${labelAr}) under your current user role.`);
+     return false;
+   }
+   
+   window.saveSystemUserRole = function (userData) {
+     if (!guardAction('create', 'إدارة المستخدمين والصلاحيات')) return false;
+     const name = String(userData.name || '').trim();
+     const email = String(userData.email || '').trim();
+     const role = String(userData.role || 'VIEWER').toUpperCase();
+     if (!name || !email) return alert(AWADENO.lang === 'ar' ? 'يرجى إدخال اسم المستخدم والبريد الإلكتروني.' : 'Please enter name and email.');
+   
+     const tpl = ROLE_TEMPLATES[role] || ROLE_TEMPLATES.VIEWER;
+     const allowedModules = Array.isArray(userData.allowedModules) ? userData.allowedModules : [...tpl.modules];
+     const actions = userData.actions || { ...tpl.actions };
+   
+     if (userData.id) {
+       const idx = AWADENO.systemUsers.findIndex((u) => u.id === userData.id);
+       if (idx >= 0) {
+         const prev = AWADENO.systemUsers[idx];
+         AWADENO.systemUsers[idx] = { ...prev, name, email, role, active: Boolean(userData.active), allowedModules, actions };
+         const actSummary = Object.entries(actions).filter(([, v]) => v).map(([k]) => k).join(', ') || 'none';
+         recordRoleAudit({
+           actionType: 'UPDATE_PERMISSIONS',
+           targetUser: `${name} (${email})`,
+           details: `Role: ${prev.role} -> ${role} | Active: ${Boolean(userData.active)} | Actions: [${actSummary}] | Modules: ${allowedModules.length}`
+         });
+       }
+     } else {
+       AWADENO.systemUsers.push({
+         id: uid('USR'),
+         name,
+         email,
+         role,
+         active: userData.active !== false,
+         allowedModules,
+         actions
+       });
+       const actSummary = Object.entries(actions).filter(([, v]) => v).map(([k]) => k).join(', ') || 'none';
+       recordRoleAudit({
+         actionType: 'CREATE_USER',
+         targetUser: `${name} (${email})`,
+         details: `Assigned Role: ${role} | Actions: [${actSummary}] | Modules: ${allowedModules.length}`
+       });
+     }
+     persistSystemUsers();
+     renderApp();
+     return true;
+   };
+   
+   window.deleteSystemUser = function (id) {
+     if (!guardAction('delete', 'حذف مستخدم')) return;
+     if (AWADENO.systemUsers.length <= 1) return alert(AWADENO.lang === 'ar' ? 'يجب الإبقاء على مستخدم واحد على الأقل.' : 'At least one user must remain.');
+     if (!confirm(AWADENO.lang === 'ar' ? 'تأكيد حذف هذا المستخدم؟' : 'Confirm deleting this user?')) return;
+     const target = AWADENO.systemUsers.find((u) => u.id === id);
+     AWADENO.systemUsers = AWADENO.systemUsers.filter((u) => u.id !== id);
+     recordRoleAudit({
+       actionType: 'DELETE_USER',
+       targetUser: target ? `${target.name} (${target.email})` : id,
+       details: `Removed user account (Previous role: ${target?.role || '-'})`
+     });
+     persistSystemUsers();
+     renderApp();
+   };
+   
+   window.openUserPermissionModal = function (editId = null) {
+     if (!guardAction('create', 'إدارة الصلاحيات')) return;
+     const existing = editId ? AWADENO.systemUsers.find((u) => u.id === editId) : null;
+     const currentRole = existing?.role || 'ACCOUNTANT';
+     const currentMods = new Set(existing?.allowedModules || ROLE_TEMPLATES[currentRole]?.modules || []);
+     const currentActs = existing?.actions || ROLE_TEMPLATES[currentRole]?.actions || { create: true, edit: true, delete: false, sync: false, export: true };
+   
+     const allModOptions = [
+       ...MODULES,
+       { id: 'permissions', icon: '🔐', ar: 'المستخدمون والصلاحيات', en: 'Users & Permissions' }
+     ];
+   
+     const root = ensureModalContainer();
+     root.innerHTML = `
+       <div style="position:fixed;inset:0;background:rgba(0,0,0,0.65);display:flex;align-items:center;justify-content:center;z-index:9999;padding:14px;">
+         <div class="aw-card" style="width:100%;max-width:540px;max-height:90vh;overflow-y:auto;padding:20px;">
+           <h3 style="margin:0 0 12px 0;">🔐 ${existing ? (AWADENO.lang === 'ar' ? 'تعديل صلاحيات مستخدم' : 'Edit User Permissions') : (AWADENO.lang === 'ar' ? 'إضافة مستخدم وتحديد صلاحياته' : 'Add User & Permissions')}</h3>
+           <div style="display:grid;gap:10px;">
+             <input id="usr-name" class="aw-input" value="${existing ? escHtml(existing.name) : ''}" placeholder="${AWADENO.lang === 'ar' ? 'اسم المستخدم' : 'User Name'}" />
+             <input id="usr-email" class="aw-input" value="${existing ? escHtml(existing.email) : ''}" placeholder="${AWADENO.lang === 'ar' ? 'البريد الإلكتروني' : 'Email'}" />
+             <div>
+               <label style="display:block;font-size:0.82rem;margin-bottom:4px;">${AWADENO.lang === 'ar' ? 'الدور الوظيفي:' : 'Role:'}</label>
+               <select id="usr-role" class="aw-input">
+                 ${Object.entries(ROLE_TEMPLATES).map(([k, v]) => `<option value="${k}" ${currentRole === k ? 'selected' : ''}>${AWADENO.lang === 'ar' ? v.label_ar : v.label_en}</option>`).join('')}
+               </select>
+             </div>
+             <label style="font-size:0.84rem;"><input id="usr-active" type="checkbox" ${existing ? (existing.active ? 'checked' : '') : 'checked'} /> ${AWADENO.lang === 'ar' ? 'حساب نشط' : 'Active Account'}</label>
+   
+             <div style="border:1px solid var(--border);border-radius:8px;padding:10px;">
+               <strong style="display:block;font-size:0.84rem;margin-bottom:6px;">${AWADENO.lang === 'ar' ? 'صلاحيات الإجراءات على النظام:' : 'System Action Permissions:'}</strong>
+               <div style="display:flex;gap:12px;flex-wrap:wrap;font-size:0.83rem;">
+                 <label><input id="act-create" type="checkbox" ${currentActs.create ? 'checked' : ''} /> ${AWADENO.lang === 'ar' ? 'إضافة / تسجيل' : 'Create'}</label>
+                 <label><input id="act-edit" type="checkbox" ${currentActs.edit ? 'checked' : ''} /> ${AWADENO.lang === 'ar' ? 'تعديل' : 'Edit'}</label>
+                 <label><input id="act-delete" type="checkbox" ${currentActs.delete ? 'checked' : ''} /> ${AWADENO.lang === 'ar' ? 'حذف' : 'Delete'}</label>
+                 <label><input id="act-sync" type="checkbox" ${currentActs.sync ? 'checked' : ''} /> ${AWADENO.lang === 'ar' ? 'مزامنة سحابية' : 'Cloud Sync'}</label>
+                 <label><input id="act-export" type="checkbox" ${currentActs.export ? 'checked' : ''} /> ${AWADENO.lang === 'ar' ? 'تصدير تقارير' : 'Export'}</label>
+               </div>
+             </div>
+   
+             <div style="border:1px solid var(--border);border-radius:8px;padding:10px;">
+               <strong style="display:block;font-size:0.84rem;margin-bottom:6px;">${AWADENO.lang === 'ar' ? 'الأقسام المسموح بالوصول إليها:' : 'Allowed Modules:'}</strong>
+               <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:6px;font-size:0.82rem;">
+                 ${allModOptions.map((m) => `
+                   <label><input type="checkbox" class="usr-mod-chk" value="${m.id}" ${currentMods.has(m.id) ? 'checked' : ''} /> ${m.icon} ${AWADENO.lang === 'ar' ? m.ar : m.en}</label>
+                 `).join('')}
+               </div>
+             </div>
+           </div>
+           <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:14px;">
+             <button type="button" class="aw-btn aw-btn-outline" onclick="closeAwadenoModal()">${t('cancelBtn')}</button>
+             <button type="button" class="aw-btn aw-btn-primary" onclick="submitUserPermissionModal('${editId || ''}')">${t('saveBtn')}</button>
+           </div>
+         </div>
+       </div>
+     `;
+   };
+   
+   window.submitUserPermissionModal = function (editId) {
+     const checkedMods = Array.from(document.querySelectorAll('.usr-mod-chk:checked')).map((el) => el.value);
+     const ok = window.saveSystemUserRole({
+       id: editId || null,
+       name: $('usr-name').value,
+       email: $('usr-email').value,
+       role: $('usr-role').value,
+       active: $('usr-active').checked,
+       allowedModules: checkedMods,
+       actions: {
+         create: $('act-create').checked,
+         edit: $('act-edit').checked,
+         delete: $('act-delete').checked,
+         sync: $('act-sync').checked,
+         export: $('act-export').checked
+       }
+     });
+     if (ok) closeAwadenoModal();
+   };
+   
+   window.exportRoleAuditExcel = function () {
+     if (!guardAction('export', 'تصدير سجل تدقيق الصلاحيات')) return;
+     window.exportToExcelSheet(
+       'AWADENO_Role_Audit_Log',
+       'Role_Audit_Log',
+       ['Time', 'Changed By', 'Action', 'Target User', 'Details'],
+       AWADENO.roleAuditLog.map((r) => [r.timestamp, r.changedBy, r.actionType, r.targetUser, r.details])
+     );
+   };
+   
+   function renderPermissionsView() {
+     const canManage = hasActionPermission('create');
+     return `
+       <div class="aw-card" style="padding:18px;">
+         <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:14px;">
+           <div>
+             <h2 style="margin:0 0 4px 0;">🔐 ${AWADENO.lang === 'ar' ? 'إدارة المستخدمين وصلاحيات التحكم في النظام' : 'Users & System Permissions'}</h2>
+             <p style="margin:0;opacity:0.75;font-size:0.84rem;">${AWADENO.lang === 'ar' ? 'تحكم كامل في الأدوار والوصول للأقسام وصلاحيات الإضافة والتعديل والحذف والمزامنة' : 'Full control over roles, module access, create/edit/delete, and sync'}</p>
+           </div>
+           ${canManage ? `<button type="button" class="aw-btn aw-btn-primary" onclick="openUserPermissionModal()">➕ ${AWADENO.lang === 'ar' ? 'إضافة مستخدم / صلاحية' : 'Add User / Role'}</button>` : ''}
+         </div>
+   
+         <div style="overflow-x:auto;">
+           <table class="aw-table">
+             <thead>
+               <tr>
+                 <th>${AWADENO.lang === 'ar' ? 'المستخدم' : 'User'}</th>
+                 <th>${AWADENO.lang === 'ar' ? 'البريد الإلكتروني' : 'Email'}</th>
+                 <th>${AWADENO.lang === 'ar' ? 'الدور' : 'Role'}</th>
+                 <th>${AWADENO.lang === 'ar' ? 'الصلاحيات' : 'Actions'}</th>
+                 <th>${AWADENO.lang === 'ar' ? 'الحالة' : 'Status'}</th>
+                 <th>${AWADENO.lang === 'ar' ? 'إجراءات' : 'Manage'}</th>
+               </tr>
+             </thead>
+             <tbody>
+               ${AWADENO.systemUsers.map((u) => {
+                 const acts = [];
+                 if (u.actions?.create) acts.push(AWADENO.lang === 'ar' ? 'إضافة' : 'Create');
+                 if (u.actions?.edit) acts.push(AWADENO.lang === 'ar' ? 'تعديل' : 'Edit');
+                 if (u.actions?.delete) acts.push(AWADENO.lang === 'ar' ? 'حذف' : 'Delete');
+                 if (u.actions?.sync) acts.push(AWADENO.lang === 'ar' ? 'مزامنة' : 'Sync');
+                 if (u.actions?.export) acts.push(AWADENO.lang === 'ar' ? 'تصدير' : 'Export');
+                 return `
+                   <tr>
+                     <td><strong>${escHtml(u.name)}</strong></td>
+                     <td>${escHtml(u.email)}</td>
+                     <td>${escHtml(ROLE_TEMPLATES[u.role]?.[AWADENO.lang === 'ar' ? 'label_ar' : 'label_en'] || u.role)}</td>
+                     <td>${escHtml(acts.join(' • ') || '-')}</td>
+                     <td><span style="color:${u.active ? '#10b981' : '#ef4444'};font-weight:700;">${u.active ? (AWADENO.lang === 'ar' ? 'نشط' : 'Active') : (AWADENO.lang === 'ar' ? 'موقوف' : 'Inactive')}</span></td>
+                     <td style="display:flex;gap:6px;">
+                       ${canManage ? `<button type="button" class="aw-btn-sm" onclick="openUserPermissionModal('${u.id}')">${t('editBtn')}</button>` : ''}
+                       ${canManage ? `<button type="button" class="aw-btn-sm aw-btn-danger" onclick="deleteSystemUser('${u.id}')">${t('deleteBtn')}</button>` : ''}
+                     </td>
+                   </tr>
+                 `;
+               }).join('')}
+             </tbody>
+           </table>
+         </div>
+   
+         <div style="margin-top:22px;border-top:1px solid var(--border);padding-top:16px;">
+           <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:12px;">
+             <div>
+               <h3 style="margin:0 0 3px 0;font-size:1.02rem;">🕒 ${AWADENO.lang === 'ar' ? 'سجل تدقيق تغييرات الصلاحيات (Role-Change Audit Log)' : 'Role-Change Audit Log'}</h3>
+               <p style="margin:0;opacity:0.75;font-size:0.8rem;">${AWADENO.lang === 'ar' ? 'تتبع من قام بتغيير الصلاحيات ومتى تم التغيير وتفاصيل التعديل' : 'Tracks who changed permissions, when it occurred, and what changed'}</p>
+             </div>
+             <button type="button" class="aw-btn aw-btn-outline" onclick="exportRoleAuditExcel()">📥 Excel</button>
+           </div>
+           <div style="overflow-x:auto;">
+             <table class="aw-table">
+               <thead>
+                 <tr>
+                   <th>${AWADENO.lang === 'ar' ? 'الوقت والتاريخ' : 'Timestamp'}</th>
+                   <th>${AWADENO.lang === 'ar' ? 'تم التغيير بواسطة' : 'Changed By'}</th>
+                   <th>${AWADENO.lang === 'ar' ? 'نوع العملية' : 'Action'}</th>
+                   <th>${AWADENO.lang === 'ar' ? 'المستخدم المستهدف' : 'Target User'}</th>
+                   <th>${AWADENO.lang === 'ar' ? 'تفاصيل التغيير' : 'Change Details'}</th>
+                 </tr>
+               </thead>
+               <tbody>
+                 ${AWADENO.roleAuditLog.length === 0
+                   ? `<tr><td colspan="5" style="text-align:center;opacity:0.7;">${AWADENO.lang === 'ar' ? 'لا توجد تغييرات مسجلة على الصلاحيات حتى الآن.' : 'No role or permission changes recorded yet.'}</td></tr>`
+                   : AWADENO.roleAuditLog.map((log) => `
+                       <tr>
+                         <td>${escHtml(log.timestamp)}</td>
+                         <td><strong>${escHtml(log.changedBy)}</strong></td>
+                         <td><span style="padding:2px 8px;border-radius:6px;background:rgba(2,132,199,0.14);color:var(--accent);font-size:0.78rem;font-weight:700;">${escHtml(log.actionType)}</span></td>
+                         <td>${escHtml(log.targetUser)}</td>
+                         <td style="white-space:normal;min-width:220px;">${escHtml(log.details)}</td>
+                       </tr>
+                     `).join('')
+                 }
+               </tbody>
+             </table>
+           </div>
+         </div>
+       </div>
+     `;
+   }
+   
+   /* =========================================================
+      THEMES & RESPONSIVE RENDER ENGINE
+      ========================================================= */
+   
+   function getThemeCssVariables() {
+     if (AWADENO.theme === 'sky') {
+       return `
+         --bg-main: #e0f2fe;
+         --bg-card: #ffffff;
+         --bg-sidebar: #bae6fd;
+         --bg-kpi: #f0f9ff;
+         --bg-input: #f8fafc;
+         --text-main: #0f172a;
+         --text-muted: #334155;
+         --border: #7dd3fc;
+         --accent: #0284c7;
+         --accent-text: #ffffff;
+       `;
+     }
+     return `
+       --bg-main: #060d1f;
+       --bg-card: #0c1936;
+       --bg-sidebar: #091329;
+       --bg-kpi: #102247;
+       --bg-input: #060d1f;
+       --text-main: #f1f5f9;
+       --text-muted: #94a3b8;
+       --border: #1e3a6e;
+       --accent: #38bdf8;
+       --accent-text: #060d1f;
+     `;
+   }
+   
+   function renderApp() {
+     const root = $('app') || document.body;
+     const isRtl = AWADENO.lang === 'ar';
+     document.documentElement.dir = isRtl ? 'rtl' : 'ltr';
+   
+     const baseCss = `
+       <style>
+         :root { ${getThemeCssVariables()} }
+         * { box-sizing: border-box; }
+         body { margin:0; font-family: 'Segoe UI', Tahoma, sans-serif; background:var(--bg-main); color:var(--text-main); }
+         .aw-layout { display:flex; min-height:100vh; position:relative; }
+         .aw-sidebar { width:260px; background:var(--bg-sidebar); border-inline-end:1px solid var(--border); padding:14px; flex-shrink:0; transition:0.2s ease; }
+         .aw-sidebar.closed { display:none; }
+         .aw-main { flex:1; min-width:0; padding:16px; }
+         .aw-topbar { display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; background:var(--bg-card); border:1px solid var(--border); border-radius:10px; padding:10px 14px; margin-bottom:14px; }
+         .aw-nav-btn { width:100%; text-align:start; padding:10px 12px; margin-bottom:5px; border:none; border-radius:8px; background:transparent; color:var(--text-main); cursor:pointer; font-size:0.9rem; display:flex; align-items:center; gap:9px; }
+         .aw-nav-btn.active { background:var(--accent); color:var(--accent-text); font-weight:700; }
+         .aw-card { background:var(--bg-card); border:1px solid var(--border); border-radius:12px; color:var(--text-main); }
+         .aw-kpi-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(170px,1fr)); gap:12px; }
+         .aw-kpi-card { background:var(--bg-kpi); border:1px solid var(--border); border-radius:10px; padding:13px; }
+         .aw-kpi-label { font-size:0.8rem; color:var(--text-muted); }
+         .aw-kpi-val { font-size:1.15rem; font-weight:800; margin-top:5px; }
+         .aw-btn { padding:8px 13px; border-radius:8px; border:none; cursor:pointer; font-weight:600; font-size:0.85rem; }
+         .aw-btn-primary { background:var(--accent); color:var(--accent-text); }
+         .aw-btn-success { background:#10b981; color:#fff; }
+         .aw-btn-danger { background:#ef4444; color:#fff; }
+         .aw-btn-outline { background:transparent; border:1px solid var(--border); color:var(--text-main); }
+         .aw-btn-sm { padding:5px 10px; border-radius:6px; border:1px solid var(--border); background:var(--bg-kpi); color:var(--text-main); cursor:pointer; font-size:0.8rem; }
+         .aw-input { width:100%; padding:9px 11px; border-radius:8px; border:1px solid var(--border); background:var(--bg-input); color:var(--text-main); }
+         .aw-table { width:100%; border-collapse:collapse; }
+         .aw-table th, .aw-table td { padding:9px 10px; border-bottom:1px solid var(--border); text-align:start; white-space:nowrap; }
+         .aw-table th { background:var(--bg-kpi); color:var(--text-muted); font-size:0.82rem; }
+         @media (max-width: 768px) {
+           .aw-sidebar { position:fixed; inset-block:0; inset-inline-start:0; z-index:900; height:100vh; overflow-y:auto; box-shadow:0 10px 30px rgba(0,0,0,0.45); }
+           .aw-main { padding:12px; width:100%; }
+         }
+       </style>
+     `;
+   
+     if (!AWADENO.user) {
+       root.innerHTML = `${baseCss}${renderLoginScreen()}`;
+       bindLoginEvents();
+       return;
+     }
+   
+     let contentHtml = '';
+     switch (AWADENO.currentTab) {
+       case 'treasury': contentHtml = renderTreasuryView(); break;
+       case 'accounts': contentHtml = renderGeneralLedgerModule(); break;
+       case 'sales': contentHtml = renderCommercialDomainView('SALES'); break;
+       case 'purchases': contentHtml = renderCommercialDomainView('PURCHASES'); break;
+       case 'inventory': contentHtml = renderInventoryModule(); break;
+       case 'partners': contentHtml = renderPartnersDirectoryView(); break;
+       case 'tax': contentHtml = renderTaxSummaryView(); break;
+       case 'reports': contentHtml = renderUnifiedReportsHub(); break;
+       case 'settings': contentHtml = renderSettingsView(); break;
+       case 'permissions': contentHtml = renderPermissionsView(); break;
+       default: contentHtml = renderDashboardSummary(); break;
+     }
+   
+     const activeMod = MODULES.find((m) => m.id === AWADENO.currentTab) || MODULES[0];
+   
+     root.innerHTML = `
+       ${baseCss}
+       <div class="aw-layout">
+         <aside class="aw-sidebar ${AWADENO.sidebarOpen ? '' : 'closed'}">
+           <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px;padding-bottom:10px;border-bottom:1px solid var(--border);">
+             <div>
+               <div style="font-size:1.12rem;font-weight:800;color:var(--accent);">AWADENO ERP</div>
+               <div style="font-size:0.74rem;opacity:0.8;">${escHtml(AWADENO.user.name || AWADENO.user.email)}</div>
+             </div>
+             <button type="button" class="aw-btn-sm" onclick="toggleSidebarDrawer()">✕</button>
+           </div>
+           ${[...MODULES, { id: 'permissions', icon: '🔐', ar: 'المستخدمون والصلاحيات', en: 'Users & Permissions' }].filter((m) => hasModulePermission(m.id)).map((m) => `
+             <button type="button" class="aw-nav-btn ${AWADENO.currentTab === m.id ? 'active' : ''}" onclick="switchMainTab('${m.id}')">
+               <span>${m.icon}</span>
+               <span>${AWADENO.lang === 'ar' ? m.ar : m.en}</span>
+             </button>
+           `).join('')}
+           <button type="button" class="aw-btn aw-btn-danger" style="width:100%;margin-top:14px;" onclick="performLogout()">
+             🚪 ${t('logoutBtn')}
+           </button>
+         </aside>
+   
+         <main class="aw-main">
+           <div class="aw-topbar">
+             <div style="display:flex;align-items:center;gap:8px;">
+               <button type="button" class="aw-btn-sm" onclick="toggleSidebarDrawer()">☰</button>
+               <strong style="font-size:0.93rem;">${activeMod.icon} ${AWADENO.lang === 'ar' ? activeMod.ar : activeMod.en}</strong>
+             </div>
+             <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+               <button type="button" class="aw-btn-sm" onclick="toggleThemeMode()">${AWADENO.theme === 'sky' ? '🌙 ' + t('darkTheme') : '☀️ ' + t('skyTheme')}</button>
+               <button type="button" class="aw-btn-sm" onclick="toggleLangMode()">${AWADENO.lang === 'ar' ? 'EN' : 'عربي'}</button>
+               <button type="button" class="aw-btn-sm aw-btn-danger" onclick="performLogout()">🚪 ${t('logoutBtn')}</button>
+             </div>
+           </div>
+           ${contentHtml}
+         </main>
+       </div>
+     `;
+   }
+   
+   document.addEventListener('click', (e) => {
+     const actionEl = e.target.closest('[data-aw-action]');
+     if (!actionEl) return;
+     const act = actionEl.getAttribute('data-aw-action');
+     if (act === 'toggle-theme') {
+       e.preventDefault();
+       window.toggleThemeMode();
+     } else if (act === 'toggle-lang') {
+       e.preventDefault();
+       window.toggleLangMode();
+     }
+   });
+   
+   loadSystemUsers();
+   loadSession();
+   loadLocalData();
+   pullSnapshotFromSupabase(false);
+   if (document.readyState === 'loading') {
+     document.addEventListener('DOMContentLoaded', renderApp);
+   } else {
+     renderApp();
+   }
+   
+   export { AWADENO, renderApp, computeAccountStatement, computeStatementOfCashFlows, computeIncomeStatement, computeBalanceSheet };
+   

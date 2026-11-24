@@ -1,0 +1,10 @@
+{
+  "name": "AWADENO ERP",
+  "short_name": "AWADENO",
+  "start_url": "./",
+  "display": "standalone",
+  "background_color": "#060d1f",
+  "theme_color": "#0284c7",
+  "dir": "rtl",
+  "lang": "ar"
+}

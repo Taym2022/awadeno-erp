@@ -1,0 +1,26 @@
+node_modules# 1. الملفات السرية وبيانات الاتصال والبيئة
+
+# 2. مجلد الحزم والمكتبات (يتم تحميله تلقائياً عبر npm install)
+node_modules/
+jspm_packages/
+
+# 3. ملفات السجلات والـ Logs الخاصة بالنظام أو Node.js
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+logs
+*.log
+
+# 4. ملفات النظام وملفات مؤقتة للمحررات
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+
+# 5. مجلدات البناء والتخزين المؤقت (Build & Cache)
+dist/
+build/
+.cache/
+.parcel-cache/
+
