@@ -892,6 +892,7 @@
       ========================================================= */
    
    window.saveWarehouseRecord = function (whData) {
+     if (!guardAction(whData.id ? 'edit' : 'create', whData.id ? 'تعديل مخزن' : 'إضافة مخزن')) return false;
      const code = String(whData.code || '').trim();
      const name = String(whData.name || '').trim();
      const location = String(whData.location || '').trim() || 'الفرع الرئيسي';
@@ -918,6 +919,8 @@
    };
    
    window.saveCashVoucher = function (voucherData) {
+     if (!guardAction(voucherData.id ? 'edit' : 'create', voucherData.id ? 'تعديل سند نقدي' : 'تسجيل سند نقدي')) return false;
+     if (!guardAction('approve', 'اعتماد وترحيل السند النقدي')) return false;
      const isEdit = Boolean(voucherData.id);
      const id = voucherData.id || uid('VCH');
      const type = voucherData.type;
@@ -1216,6 +1219,8 @@
    }
    
    window.saveCommercialOrStockTx = function (txData) {
+     if (!guardAction(txData.id ? 'edit' : 'create', txData.id ? 'تعديل مستند' : 'تسجيل مستند')) return false;
+     if (!guardAction('approve', 'ترحيل المستند محاسبيًا')) return false;
      const id = txData.id || uid('DOC');
      const type = String(txData.type).toUpperCase();
      const meta = getDocMeta(type);
@@ -2007,6 +2012,86 @@ ${insights.map((ins) => `${ins.icon} **${ins.title}:** ${ins.detail}`).join('\n'
      `;
    }
    
+
+   function renderTrialBalanceView() {
+     const isAr = AWADENO.lang === 'ar';
+     const balances = getAllAccountBalances();
+     let totalDr = 0;
+     let totalCr = 0;
+     const rows = [...AWADENO.accounts]
+       .sort((a, b) => String(a.code).localeCompare(String(b.code)))
+       .map((acc) => {
+         const bal = Number(balances[acc.code]?.netBalance || 0);
+         let dr = 0;
+         let cr = 0;
+         if (acc.normal_balance === 'DEBIT') {
+           if (bal >= 0) dr = bal;
+           else cr = Math.abs(bal);
+         } else {
+           if (bal >= 0) cr = bal;
+           else dr = Math.abs(bal);
+         }
+         totalDr += dr;
+         totalCr += cr;
+         return { acc, dr, cr, bal };
+       });
+     const isBalanced = Math.abs(totalDr - totalCr) < 0.01;
+
+     return `
+       <div class="aw-card" style="padding:18px;overflow-x:auto;">
+         <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:12px;">
+           <div>
+             <h3 style="margin:0 0 4px 0;">⚖️ ${isAr ? 'ميزان المراجعة (Trial Balance)' : 'Trial Balance'}</h3>
+             <span style="font-size:0.82rem;font-weight:700;color:${isBalanced ? '#10b981' : '#ef4444'};">${isBalanced ? (isAr ? '✅ متوازن' : '✅ Balanced') : (isAr ? '⚠️ غير متوازن' : '⚠️ Unbalanced')}</span>
+           </div>
+           <button type="button" class="aw-btn aw-btn-outline" onclick="exportTrialBalanceExcel()">📥 Excel</button>
+         </div>
+         <table class="aw-table">
+           <thead>
+             <tr>
+               <th>${isAr ? 'الكود' : 'Code'}</th>
+               <th>${isAr ? 'الحساب' : 'Account'}</th>
+               <th>${isAr ? 'مدين' : 'Debit'}</th>
+               <th>${isAr ? 'دائن' : 'Credit'}</th>
+               <th>${isAr ? 'كشف' : 'Stmt'}</th>
+             </tr>
+           </thead>
+           <tbody>
+             ${rows.map(({ acc, dr, cr }) => `
+               <tr>
+                 <td><strong>${escHtml(acc.code)}</strong></td>
+                 <td>${escHtml(isAr ? acc.name_ar : acc.name_en)}</td>
+                 <td>${dr > 0 ? fmtNum(dr) : '—'}</td>
+                 <td>${cr > 0 ? fmtNum(cr) : '—'}</td>
+                 <td><button type="button" class="aw-btn-sm" onclick="openAccountStatement('${acc.code}')">📑</button></td>
+               </tr>
+             `).join('')}
+             <tr style="font-weight:800;background:var(--bg-kpi);">
+               <td colspan="2">${isAr ? 'الإجمالي' : 'Total'}</td>
+               <td>${fmtNum(totalDr)}</td>
+               <td>${fmtNum(totalCr)}</td>
+               <td></td>
+             </tr>
+           </tbody>
+         </table>
+       </div>
+     `;
+   }
+
+   window.exportTrialBalanceExcel = function () {
+     const isAr = AWADENO.lang === 'ar';
+     const balances = getAllAccountBalances();
+     const rows = [...AWADENO.accounts]
+       .sort((a, b) => String(a.code).localeCompare(String(b.code)))
+       .map((acc) => {
+         const bal = Number(balances[acc.code]?.netBalance || 0);
+         const dr = acc.normal_balance === 'DEBIT' ? (bal >= 0 ? bal : 0) : (bal < 0 ? Math.abs(bal) : 0);
+         const cr = acc.normal_balance === 'CREDIT' ? (bal >= 0 ? bal : 0) : (bal < 0 ? Math.abs(bal) : 0);
+         return [acc.code, isAr ? acc.name_ar : acc.name_en, dr, cr];
+       });
+     window.exportToExcelSheet('Trial_Balance', 'TrialBalance', ['Code', 'Account', 'Debit', 'Credit'], rows);
+   };
+
    function renderIncomeStatementView() {
      const isAr = AWADENO.lang === 'ar';
      const f = AWADENO.incomeFilters;
@@ -2879,6 +2964,60 @@ ${insights.map((ins) => `${ins.icon} **${ins.title}:** ${ins.detail}`).join('\n'
      `;
    }
 
+   function renderWarehouseReportsSection() {
+     const isAr = AWADENO.lang === 'ar';
+     if (!AWADENO.subTabs.warehouseReportType) AWADENO.subTabs.warehouseReportType = 'all_stock';
+     const wType = AWADENO.subTabs.warehouseReportType;
+     return `
+       <div class="aw-card" style="padding:16px;margin-bottom:14px;">
+         <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;">
+           <div>
+             <h3 style="margin:0 0 3px 0;">📦 ${isAr ? 'تقارير المخازن والأصناف' : 'Warehouse & Inventory Reports'}</h3>
+             <p style="margin:0;opacity:0.75;font-size:0.82rem;">${isAr ? 'جميع تقارير المخازن في مكان واحد منظم بدون تكرار' : 'All inventory reports organized in one place'}</p>
+           </div>
+           <div style="display:flex;gap:6px;flex-wrap:wrap;">
+             <button type="button" class="aw-btn-sm ${wType === 'all_stock' ? 'aw-btn-primary' : ''}" onclick="AWADENO.subTabs.warehouseReportType='all_stock'; renderApp();">📦 ${isAr ? 'تقرير المخازن الشامل' : 'Full Stock Ledger'}</button>
+             <button type="button" class="aw-btn-sm ${wType === 'item_card' ? 'aw-btn-primary' : ''}" onclick="AWADENO.subTabs.warehouseReportType='item_card'; renderApp();">📋 ${isAr ? 'كشف حركة صنف' : 'Item Card'}</button>
+             <button type="button" class="aw-btn-sm ${wType === 'stagnant' ? 'aw-btn-primary' : ''}" onclick="AWADENO.subTabs.warehouseReportType='stagnant'; renderApp();">🧊 ${isAr ? 'الرواكد' : 'Stagnant'}</button>
+             <button type="button" class="aw-btn-sm ${wType === 'turnover' ? 'aw-btn-primary' : ''}" onclick="AWADENO.subTabs.warehouseReportType='turnover'; renderApp();">🔄 ${isAr ? 'معدل الدوران' : 'Turnover'}</button>
+           </div>
+         </div>
+       </div>
+       ${wType === 'item_card' ? renderItemCardReportView() : ''}
+       ${wType === 'stagnant' ? renderStagnantItemsReportView() : ''}
+       ${wType === 'turnover' ? renderTurnoverReportView() : ''}
+       ${wType === 'all_stock' ? renderComprehensiveStockLedgerView() : ''}
+     `;
+   }
+
+   function renderFinancialReportsSection() {
+     const isAr = AWADENO.lang === 'ar';
+     if (!AWADENO.subTabs.financialReportType) AWADENO.subTabs.financialReportType = 'account_stmt';
+     const fType = AWADENO.subTabs.financialReportType;
+     return `
+       <div class="aw-card" style="padding:16px;margin-bottom:14px;">
+         <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;">
+           <div>
+             <h3 style="margin:0 0 3px 0;">💼 ${isAr ? 'التقارير المالية والقوائم المحاسبية' : 'Financial Reports & Statements'}</h3>
+             <p style="margin:0;opacity:0.75;font-size:0.82rem;">${isAr ? 'كشف حساب، ميزان المراجعة، قائمة الدخل، المركز المالي، والتدفقات النقدية' : 'Account statement, trial balance, income statement, balance sheet & cash flows'}</p>
+           </div>
+           <div style="display:flex;gap:6px;flex-wrap:wrap;">
+             <button type="button" class="aw-btn-sm ${fType === 'account_stmt' ? 'aw-btn-primary' : ''}" onclick="AWADENO.subTabs.financialReportType='account_stmt'; renderApp();">📑 ${isAr ? 'تقرير كشف حساب' : 'Account Statement'}</button>
+             <button type="button" class="aw-btn-sm ${fType === 'trial_balance' ? 'aw-btn-primary' : ''}" onclick="AWADENO.subTabs.financialReportType='trial_balance'; renderApp();">⚖️ ${isAr ? 'ميزان المراجعة' : 'Trial Balance'}</button>
+             <button type="button" class="aw-btn-sm ${fType === 'income' ? 'aw-btn-primary' : ''}" onclick="AWADENO.subTabs.financialReportType='income'; renderApp();">📊 ${isAr ? 'قائمة الدخل' : 'Income Statement'}</button>
+             <button type="button" class="aw-btn-sm ${fType === 'balance' ? 'aw-btn-primary' : ''}" onclick="AWADENO.subTabs.financialReportType='balance'; renderApp();">🏛️ ${isAr ? 'المركز المالي' : 'Balance Sheet'}</button>
+             <button type="button" class="aw-btn-sm ${fType === 'cashflow' ? 'aw-btn-primary' : ''}" onclick="AWADENO.subTabs.financialReportType='cashflow'; renderApp();">💸 ${isAr ? 'التدفقات النقدية' : 'Cash Flows'}</button>
+           </div>
+         </div>
+       </div>
+       ${fType === 'account_stmt' ? renderAccountStatementView() : ''}
+       ${fType === 'trial_balance' ? renderTrialBalanceView() : ''}
+       ${fType === 'income' ? renderIncomeStatementView() : ''}
+       ${fType === 'balance' ? renderBalanceSheetView() : ''}
+       ${fType === 'cashflow' ? renderCashFlowStatementView() : ''}
+     `;
+   }
+
    function renderUnifiedReportsHub() {
      const isAr = AWADENO.lang === 'ar';
      const sub = AWADENO.subTabs.reports || 'hub';
@@ -2888,7 +3027,7 @@ ${insights.map((ins) => `${ins.icon} **${ins.title}:** ${ins.detail}`).join('\n'
      return `
        <div class="aw-card" style="padding:18px;margin-bottom:14px;">
          <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:12px;">
-           <h2 style="margin:0;">📈 ${isAr ? 'مركز التقارير المالية والمخزنية الشامل' : 'Comprehensive Financial & Inventory Reports Center'}</h2>
+           <h2 style="margin:0;">📈 ${isAr ? 'مركز التقارير الشاملة' : 'Comprehensive Reports Center'}</h2>
            <div style="display:flex;gap:6px;flex-wrap:wrap;">
              <button type="button" class="aw-btn-sm ${isFinDet ? 'aw-btn-primary' : ''}" onclick="AWADENO.financialReportMode='DETAILED'; AWADENO.incomeFilters.detailLevel='DETAILED'; renderApp();">📊 ${isAr ? 'مالي تفصيلي' : 'Financial Detailed'}</button>
              <button type="button" class="aw-btn-sm ${!isFinDet ? 'aw-btn-primary' : ''}" onclick="AWADENO.financialReportMode='SUMMARY'; AWADENO.incomeFilters.detailLevel='SUMMARY'; renderApp();">📑 ${isAr ? 'مالي مختصر' : 'Financial Summary'}</button>
@@ -2899,30 +3038,25 @@ ${insights.map((ins) => `${ins.icon} **${ins.title}:** ${ins.detail}`).join('\n'
 
          <div style="display:flex;gap:8px;flex-wrap:wrap;">
            <button type="button" class="aw-btn ${sub === 'hub' ? 'aw-btn-primary' : 'aw-btn-outline'}" onclick="switchSubTab('reports','hub')">🏠 ${isAr ? 'نظرة عامة' : 'Overview'}</button>
-           <button type="button" class="aw-btn ${sub === 'item_card' ? 'aw-btn-primary' : 'aw-btn-outline'}" onclick="switchSubTab('reports','item_card')">📋 ${isAr ? 'تقرير حركة صنف' : 'Item Movement'}</button>
-           <button type="button" class="aw-btn ${sub === 'stagnant' ? 'aw-btn-primary' : 'aw-btn-outline'}" onclick="switchSubTab('reports','stagnant')">🧊 ${isAr ? 'رواكد الأصناف' : 'Stagnant Stock'}</button>
-           <button type="button" class="aw-btn ${sub === 'turnover' ? 'aw-btn-primary' : 'aw-btn-outline'}" onclick="switchSubTab('reports','turnover')">🔄 ${isAr ? 'معدل دوران الأصناف' : 'Turnover Rate'}</button>
-           <button type="button" class="aw-btn ${sub === 'stock_ledger' ? 'aw-btn-primary' : 'aw-btn-outline'}" onclick="switchSubTab('reports','stock_ledger')">📦 ${isAr ? 'تقرير المخازن الشامل' : 'Full Stock Ledger'}</button>
-           <button type="button" class="aw-btn ${sub === 'income' ? 'aw-btn-primary' : 'aw-btn-outline'}" onclick="switchSubTab('reports','income')">📊 ${isAr ? 'قائمة الدخل (بفترة/تاريخ)' : 'Income Statement'}</button>
-           <button type="button" class="aw-btn ${sub === 'balance' ? 'aw-btn-primary' : 'aw-btn-outline'}" onclick="switchSubTab('reports','balance')">🏛️ ${isAr ? 'المركز المالي' : 'Balance Sheet'}</button>
-           <button type="button" class="aw-btn ${sub === 'cashflow' ? 'aw-btn-primary' : 'aw-btn-outline'}" onclick="switchSubTab('reports','cashflow')">💸 ${isAr ? 'التدفقات النقدية' : 'Cash Flows'}</button>
+           <button type="button" class="aw-btn ${sub === 'warehouse_reports' ? 'aw-btn-primary' : 'aw-btn-outline'}" onclick="switchSubTab('reports','warehouse_reports')">📦 ${isAr ? 'تقرير المخازن' : 'Warehouse Reports'}</button>
+           <button type="button" class="aw-btn ${sub === 'financial_reports' ? 'aw-btn-primary' : 'aw-btn-outline'}" onclick="switchSubTab('reports','financial_reports')">💼 ${isAr ? 'تقرير المالية' : 'Financial Reports'}</button>
          </div>
        </div>
 
-       ${sub === 'item_card' ? renderItemCardReportView() : ''}
-       ${sub === 'stagnant' ? renderStagnantItemsReportView() : ''}
-       ${sub === 'turnover' ? renderTurnoverReportView() : ''}
-       ${sub === 'stock_ledger' ? renderComprehensiveStockLedgerView() : ''}
-       ${sub === 'income' ? renderIncomeStatementView() : ''}
-       ${sub === 'balance' ? renderBalanceSheetView() : ''}
-       ${sub === 'cashflow' ? renderCashFlowStatementView() : ''}
+       ${sub === 'warehouse_reports' ? renderWarehouseReportsSection() : ''}
+       ${sub === 'financial_reports' ? renderFinancialReportsSection() : ''}
        ${sub === 'hub' ? `
-         ${renderIncomeStatementView()}
-         <div style="margin-top:14px;">${renderComprehensiveStockLedgerView()}</div>
+         <div class="aw-card" style="padding:18px;">
+           <h3 style="margin:0 0 10px 0;">📌 ${isAr ? 'اختر التبويب المطلوب من الأعلى' : 'Select a report section above'}</h3>
+           <div style="display:flex;gap:10px;flex-wrap:wrap;">
+             <button type="button" class="aw-btn aw-btn-primary" onclick="switchSubTab('reports','warehouse_reports')">📦 ${isAr ? 'الدخول إلى تقرير المخازن' : 'Go to Warehouse Reports'}</button>
+             <button type="button" class="aw-btn aw-btn-success" onclick="switchSubTab('reports','financial_reports')">💼 ${isAr ? 'الدخول إلى تقرير المالية (كشف حساب / ميزان مراجعة)' : 'Go to Financial Reports'}</button>
+           </div>
+         </div>
        ` : ''}
      `;
    }
-   
+
    function renderSettingsView() {
      return `
        <div class="aw-card" style="padding:18px;">
@@ -3408,31 +3542,31 @@ ${insights.map((ins) => `${ins.icon} **${ins.title}:** ${ins.detail}`).join('\n'
        label_ar: 'مدير النظام (صلاحيات كاملة)',
        label_en: 'System Admin (Full Control)',
        modules: ['dashboard', 'ai_copilot', 'accounts', 'treasury', 'sales', 'purchases', 'inventory', 'partners', 'tax', 'reports', 'settings', 'permissions'],
-       actions: { create: true, edit: true, delete: true, sync: true, export: true }
+       actions: { create: true, edit: true, delete: true, approve: true, sync: true, export: true, audit_view: true, settings_manage: true }
      },
      ACCOUNTANT: {
        label_ar: 'محاسب عام / رئيس حسابات',
        label_en: 'General / Chief Accountant',
        modules: ['dashboard', 'ai_copilot', 'accounts', 'treasury', 'sales', 'purchases', 'inventory', 'partners', 'tax', 'reports'],
-       actions: { create: true, edit: true, delete: false, sync: true, export: true }
+       actions: { create: true, edit: true, delete: false, approve: true, sync: true, export: true, audit_view: true, settings_manage: false }
      },
      TREASURY: {
        label_ar: 'مسؤول خزينة وبنوك',
        label_en: 'Treasury & Cash Officer',
        modules: ['dashboard', 'ai_copilot', 'treasury', 'accounts', 'reports'],
-       actions: { create: true, edit: true, delete: false, sync: false, export: true }
+       actions: { create: true, edit: true, delete: false, approve: false, sync: false, export: true, audit_view: false, settings_manage: false }
      },
      COMMERCIAL: {
        label_ar: 'مسؤول مبيعات ومشتريات ومخازن',
        label_en: 'Sales, Purchases & Stock Officer',
        modules: ['dashboard', 'ai_copilot', 'sales', 'purchases', 'inventory', 'partners', 'reports'],
-       actions: { create: true, edit: true, delete: false, sync: false, export: true }
+       actions: { create: true, edit: true, delete: false, approve: false, sync: false, export: true, audit_view: false, settings_manage: false }
      },
      VIEWER: {
        label_ar: 'مراجع / عرض فقط',
        label_en: 'Viewer (Read-Only)',
        modules: ['dashboard', 'ai_copilot', 'accounts', 'treasury', 'sales', 'purchases', 'inventory', 'partners', 'tax', 'reports'],
-       actions: { create: false, edit: false, delete: false, sync: false, export: true }
+       actions: { create: false, edit: false, delete: false, approve: false, sync: false, export: true, audit_view: false, settings_manage: false }
      }
    };
    
@@ -3627,8 +3761,11 @@ ${insights.map((ins) => `${ins.icon} **${ins.title}:** ${ins.detail}`).join('\n'
                  <label><input id="act-create" type="checkbox" ${currentActs.create ? 'checked' : ''} /> ${AWADENO.lang === 'ar' ? 'إضافة / تسجيل' : 'Create'}</label>
                  <label><input id="act-edit" type="checkbox" ${currentActs.edit ? 'checked' : ''} /> ${AWADENO.lang === 'ar' ? 'تعديل' : 'Edit'}</label>
                  <label><input id="act-delete" type="checkbox" ${currentActs.delete ? 'checked' : ''} /> ${AWADENO.lang === 'ar' ? 'حذف' : 'Delete'}</label>
+                 <label><input id="act-approve" type="checkbox" ${currentActs.approve ? 'checked' : ''} /> ${AWADENO.lang === 'ar' ? 'اعتماد وترحيل القيود' : 'Approve & Post'}</label>
                  <label><input id="act-sync" type="checkbox" ${currentActs.sync ? 'checked' : ''} /> ${AWADENO.lang === 'ar' ? 'مزامنة سحابية' : 'Cloud Sync'}</label>
                  <label><input id="act-export" type="checkbox" ${currentActs.export ? 'checked' : ''} /> ${AWADENO.lang === 'ar' ? 'تصدير تقارير' : 'Export'}</label>
+                 <label><input id="act-audit" type="checkbox" ${currentActs.audit_view ? 'checked' : ''} /> ${AWADENO.lang === 'ar' ? 'عرض سجل التدقيق' : 'Audit Log'}</label>
+                 <label><input id="act-settings" type="checkbox" ${currentActs.settings_manage ? 'checked' : ''} /> ${AWADENO.lang === 'ar' ? 'إدارة الإعدادات' : 'Settings'}</label>
                </div>
              </div>
    
@@ -3663,8 +3800,11 @@ ${insights.map((ins) => `${ins.icon} **${ins.title}:** ${ins.detail}`).join('\n'
          create: $('act-create').checked,
          edit: $('act-edit').checked,
          delete: $('act-delete').checked,
+         approve: $('act-approve').checked,
          sync: $('act-sync').checked,
-         export: $('act-export').checked
+         export: $('act-export').checked,
+         audit_view: $('act-audit').checked,
+         settings_manage: $('act-settings').checked
        }
      });
      if (ok) closeAwadenoModal();
@@ -3710,8 +3850,11 @@ ${insights.map((ins) => `${ins.icon} **${ins.title}:** ${ins.detail}`).join('\n'
                  if (u.actions?.create) acts.push(AWADENO.lang === 'ar' ? 'إضافة' : 'Create');
                  if (u.actions?.edit) acts.push(AWADENO.lang === 'ar' ? 'تعديل' : 'Edit');
                  if (u.actions?.delete) acts.push(AWADENO.lang === 'ar' ? 'حذف' : 'Delete');
+                 if (u.actions?.approve) acts.push(AWADENO.lang === 'ar' ? 'اعتماد' : 'Approve');
                  if (u.actions?.sync) acts.push(AWADENO.lang === 'ar' ? 'مزامنة' : 'Sync');
                  if (u.actions?.export) acts.push(AWADENO.lang === 'ar' ? 'تصدير' : 'Export');
+                 if (u.actions?.audit_view) acts.push(AWADENO.lang === 'ar' ? 'تدقيق' : 'Audit');
+                 if (u.actions?.settings_manage) acts.push(AWADENO.lang === 'ar' ? 'إعدادات' : 'Settings');
                  return `
                    <tr>
                      <td><strong>${escHtml(u.name)}</strong></td>
@@ -3920,7 +4063,41 @@ ${insights.map((ins) => `${ins.icon} **${ins.title}:** ${ins.detail}`).join('\n'
    });
    
    loadSystemUsers();
-   loadSession();
+   try { localStorage.removeItem(STORAGE_KEYS.session); } catch (_) {}
+   AWADENO.user = null;
+
+   let autoLogoutTimer = null;
+   function triggerAutoLogoutOnLeave() {
+     if (!AWADENO.user) return;
+     try {
+       if (supabaseClient?.auth?.signOut) {
+         supabaseClient.auth.signOut().catch(() => {});
+       }
+     } catch (_) {}
+     AWADENO.user = null;
+     AWADENO.loginError = '';
+     try { localStorage.removeItem(STORAGE_KEYS.session); } catch (_) {}
+   }
+
+   document.addEventListener('visibilitychange', () => {
+     if (document.hidden && AWADENO.user) {
+       clearTimeout(autoLogoutTimer);
+       autoLogoutTimer = setTimeout(() => {
+         if (document.hidden && AWADENO.user) {
+           triggerAutoLogoutOnLeave();
+           renderApp();
+         }
+       }, 400);
+     } else if (!document.hidden) {
+       clearTimeout(autoLogoutTimer);
+       if (!AWADENO.user) renderApp();
+     }
+   });
+
+   window.addEventListener('pagehide', () => {
+     triggerAutoLogoutOnLeave();
+   });
+
    loadLocalData();
    pullSnapshotFromSupabase(false);
    if (document.readyState === 'loading') {
@@ -3931,4 +4108,3 @@ ${insights.map((ins) => `${ins.icon} **${ins.title}:** ${ins.detail}`).join('\n'
    
    export { AWADENO, renderApp, computeAccountStatement, computeStatementOfCashFlows, computeIncomeStatement, computeBalanceSheet };
    
-Analyzing
