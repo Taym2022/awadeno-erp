@@ -1,3 +1,4 @@
+
 /* =========================================================
    AWADENO ERP - COMPLETE INTEGRATED MODULE BUNDLE (v12 - STRICT AUTH + AUDIT)
    =========================================================
@@ -91,7 +92,8 @@
        sales: 'ALL',
        purchases: 'ALL',
        inventory: 'balances',
-       reports: 'hub'
+       reports: 'hub',
+       ai: 'assistant'
      },
      lang: safeGetStorage('awadeno_lang_v9', 'ar'),
      theme: safeGetStorage('awadeno_theme_v9', 'dark'),
@@ -113,12 +115,45 @@
        fromDate: new Date(new Date().getFullYear(), new Date().getMonth(), 1).toISOString().slice(0, 10),
        toDate: new Date().toISOString().slice(0, 10)
      },
-     itemCardFilters: { itemId: '' },
+     incomeFilters: {
+       mode: 'PERIOD', // 'PERIOD' | 'AS_OF'
+       fromDate: new Date(new Date().getFullYear(), 0, 1).toISOString().slice(0, 10),
+       toDate: new Date().toISOString().slice(0, 10),
+       asOfDate: new Date().toISOString().slice(0, 10),
+       detailLevel: 'DETAILED' // 'DETAILED' | 'SUMMARY'
+     },
+     itemCardFilters: {
+       itemId: '',
+       warehouseId: 'ALL',
+       fromDate: new Date(new Date().getFullYear(), 0, 1).toISOString().slice(0, 10),
+       toDate: new Date().toISOString().slice(0, 10)
+     },
+     stagnantFilters: {
+       days: 60,
+       warehouseId: 'ALL'
+     },
+     turnoverFilters: {
+       fromDate: new Date(new Date().getFullYear(), 0, 1).toISOString().slice(0, 10),
+       toDate: new Date().toISOString().slice(0, 10),
+       warehouseId: 'ALL',
+       limit: 10
+     },
+     stockLedgerFilters: {
+       warehouseId: 'ALL',
+       itemId: 'ALL',
+       docType: 'ALL',
+       fromDate: new Date(new Date().getFullYear(), new Date().getMonth(), 1).toISOString().slice(0, 10),
+       toDate: new Date().toISOString().slice(0, 10),
+       mode: 'DETAILED' // 'DETAILED' | 'SUMMARY'
+     },
+     financialReportMode: 'DETAILED', // 'DETAILED' | 'SUMMARY'
+     aiMessages: [],
      syncStatus: { enabled: Boolean(supabaseClient), state: 'LOCAL', lastSyncAt: null, message: '' }
    };
    
    const MODULES = [
      { id: 'dashboard', icon: '📊', ar: 'لوحة المؤشرات والتحليل البياني', en: 'Dashboard & Analytics' },
+     { id: 'ai_copilot', icon: '🤖', ar: 'المساعد الذكي وتحليلات AI', en: 'AI Copilot & Predictive Analytics' },
      { id: 'accounts', icon: '📒', ar: 'الحسابات والقيود والقوائم', en: 'GL, Journals & Statements' },
      { id: 'treasury', icon: '🏦', ar: 'الخزينة والبنوك (السندات)', en: 'Cash & Banking Vouchers' },
      { id: 'sales', icon: '🧾', ar: 'دورة المبيعات', en: 'Sales Cycle' },
@@ -126,7 +161,7 @@
      { id: 'inventory', icon: '📦', ar: 'الدورة المخزنية والمخازن', en: 'Inventory Cycle & Warehouses' },
      { id: 'partners', icon: '🤝', ar: 'العملاء والموردون', en: 'Partners Directory' },
      { id: 'tax', icon: '🏛️', ar: 'الضرائب والفوترة', en: 'Tax & VAT Reconciliation' },
-     { id: 'reports', icon: '📈', ar: 'مركز التقارير الموحد', en: 'Unified Reports Center' },
+     { id: 'reports', icon: '📈', ar: 'مركز التقارير الشامل', en: 'Comprehensive Reports Center' },
      { id: 'settings', icon: '⚙️', ar: 'إعدادات النظام والنسخ', en: 'Settings & Backup' }
    ];
    
@@ -639,11 +674,50 @@
      return map;
    }
    
-   function computeIncomeStatement() {
-     const balances = getAllAccountBalances();
+   function getAccountBalancesForRange({ fromDate = null, toDate = null, includeOpening = true } = {}) {
+     const map = {};
+     AWADENO.accounts.forEach((acc) => {
+       const isDebitNormal = acc.normal_balance === 'DEBIT';
+       let debitTotal = (includeOpening && isDebitNormal) ? Number(acc.opening_balance || 0) : 0;
+       let creditTotal = (includeOpening && !isDebitNormal) ? Number(acc.opening_balance || 0) : 0;
+
+       AWADENO.journalEntries.forEach((je) => {
+         if (fromDate && je.date < fromDate) return;
+         if (toDate && je.date > toDate) return;
+         je.lines.forEach((l) => {
+           if (String(l.accountCode) === String(acc.code)) {
+             debitTotal += Number(l.debit || 0);
+             creditTotal += Number(l.credit || 0);
+           }
+         });
+       });
+
+       const netBalance = isDebitNormal ? (debitTotal - creditTotal) : (creditTotal - debitTotal);
+       map[acc.code] = { ...acc, debitTotal, creditTotal, netBalance };
+     });
+     return map;
+   }
+
+   function computeIncomeStatement(opts = null) {
+     const filters = opts || AWADENO.incomeFilters || { mode: 'ALL' };
+     let fromDate = null;
+     let toDate = null;
+     let includeOpening = true;
+
+     if (filters.mode === 'PERIOD') {
+       fromDate = filters.fromDate || null;
+       toDate = filters.toDate || null;
+       includeOpening = !fromDate;
+     } else if (filters.mode === 'AS_OF') {
+       fromDate = null;
+       toDate = filters.asOfDate || null;
+       includeOpening = true;
+     }
+
+     const balances = getAccountBalancesForRange({ fromDate, toDate, includeOpening });
      const revAccounts = AWADENO.accounts.filter((a) => a.category === 'REVENUE');
      const expAccounts = AWADENO.accounts.filter((a) => a.category === 'EXPENSE');
-   
+
      let netSales = 0;
      let otherRevenues = 0;
      const revRows = revAccounts.map((a) => {
@@ -653,7 +727,7 @@
        else otherRevenues += signedEffect;
        return { ...a, amount: signedEffect };
      });
-   
+
      let cogs = 0;
      let operatingExpenses = 0;
      const expRows = expAccounts.map((a) => {
@@ -662,16 +736,16 @@
        else operatingExpenses += bal;
        return { ...a, amount: bal };
      });
-   
+
      const grossProfit = Number((netSales - cogs).toFixed(2));
      const netProfit = Number((grossProfit + otherRevenues - operatingExpenses).toFixed(2));
-   
-     return { revRows, expRows, netSales, cogs, grossProfit, otherRevenues, operatingExpenses, netProfit };
+
+     return { revRows, expRows, netSales, cogs, grossProfit, otherRevenues, operatingExpenses, netProfit, fromDate, toDate, mode: filters.mode };
    }
-   
+
    function computeBalanceSheet() {
      const balances = getAllAccountBalances();
-     const pnl = computeIncomeStatement();
+     const pnl = computeIncomeStatement({ mode: 'ALL' });
    
      const assets = AWADENO.accounts.filter((a) => a.category === 'ASSET').map((a) => ({ ...a, balance: balances[a.code]?.netBalance || 0 }));
      const liabilities = AWADENO.accounts.filter((a) => a.category === 'LIABILITY').map((a) => ({ ...a, balance: balances[a.code]?.netBalance || 0 }));
@@ -898,35 +972,247 @@
    
    function computeStockSnapshot() {
      const itemSummary = {};
+     const warehouseItemSummary = {};
      AWADENO.items.forEach((it) => {
-       itemSummary[it.id] = { item: it, qty: 0, totalCost: 0, avgCost: Number(it.initialCost || 0), lastDate: null };
+       itemSummary[it.id] = { item: it, qty: 0, totalCost: 0, avgCost: Number(it.initialCost || 0), lastDate: null, lastOutDate: null };
      });
-   
+
      const sortedTx = [...AWADENO.transactions].sort((a, b) => a.date.localeCompare(b.date));
      sortedTx.forEach((tx) => {
        const meta = getDocMeta(tx.type);
        if (meta.effect === 0) return;
-   
+
        const qty = Number(tx.qty || 0);
        const unitPrice = Number(tx.unitPrice || 0);
        const summary = itemSummary[tx.itemId];
        if (!summary) return;
-   
+
+       const whId = tx.warehouseId || AWADENO.warehouses[0]?.id || 'WH-01';
+       const whKey = `${whId}::${tx.itemId}`;
+       if (!warehouseItemSummary[whKey]) {
+         warehouseItemSummary[whKey] = { warehouseId: whId, itemId: tx.itemId, item: summary.item, qty: 0, lastDate: null };
+       }
+
        if (meta.effect > 0) {
          const newQty = summary.qty + qty;
          const newTotalCost = summary.totalCost + qty * unitPrice;
          summary.avgCost = newQty > 0 ? Number((newTotalCost / newQty).toFixed(VALUATION_POLICY.costDecimals)) : unitPrice;
          summary.qty = newQty;
          summary.totalCost = Number((summary.qty * summary.avgCost).toFixed(VALUATION_POLICY.valueDecimals));
+         warehouseItemSummary[whKey].qty += qty;
        } else {
          const costOut = qty * summary.avgCost;
          summary.qty = Math.max(0, summary.qty - qty);
          summary.totalCost = Math.max(0, Number((summary.totalCost - costOut).toFixed(VALUATION_POLICY.valueDecimals)));
+         summary.lastOutDate = tx.date;
+         warehouseItemSummary[whKey].qty = Math.max(0, warehouseItemSummary[whKey].qty - qty);
        }
        summary.lastDate = tx.date;
+       warehouseItemSummary[whKey].lastDate = tx.date;
      });
-   
-     return { itemSummary };
+
+     return { itemSummary, warehouseItemSummary };
+   }
+
+   function getWarehouseName(whId) {
+     const wh = AWADENO.warehouses.find((w) => w.id === whId);
+     return wh ? `${wh.code} - ${wh.name}` : (whId || '-');
+   }
+
+   function getPartnerName(entId) {
+     if (!entId) return '-';
+     const ent = AWADENO.entities.find((e) => e.id === entId);
+     return ent ? ent.name : entId;
+   }
+
+   function computeItemMovementCard({ itemId, warehouseId = 'ALL', fromDate = '', toDate = '' }) {
+     const item = AWADENO.items.find((i) => i.id === itemId);
+     if (!item) return null;
+
+     const { itemSummary } = computeStockSnapshot();
+     const avgCost = itemSummary[item.id]?.avgCost || 0;
+
+     const txs = AWADENO.transactions
+       .filter((tx) => tx.itemId === itemId && (warehouseId === 'ALL' || tx.warehouseId === warehouseId))
+       .sort((a, b) => a.date.localeCompare(b.date));
+
+     let openingQty = 0;
+     let totalIn = 0;
+     let totalOut = 0;
+     const movements = [];
+
+     txs.forEach((tx) => {
+       const meta = getDocMeta(tx.type);
+       if (meta.effect === 0) return;
+       const qty = Number(tx.qty || 0);
+       const delta = meta.effect > 0 ? qty : -qty;
+
+       if (fromDate && tx.date < fromDate) {
+         openingQty += delta;
+       } else if (!toDate || tx.date <= toDate) {
+         if (delta > 0) totalIn += qty;
+         else totalOut += qty;
+         movements.push({
+           ...tx,
+           docLabel: AWADENO.lang === 'ar' ? meta.ar : meta.en,
+           warehouseName: getWarehouseName(tx.warehouseId),
+           partnerName: getPartnerName(tx.entityId),
+           qtyIn: delta > 0 ? qty : 0,
+           qtyOut: delta < 0 ? qty : 0,
+           delta
+         });
+       }
+     });
+
+     let runningQty = openingQty;
+     const rows = movements.map((m) => {
+       runningQty += m.delta;
+       return {
+         ...m,
+         runningQty,
+         runningValue: Number((runningQty * avgCost).toFixed(2))
+       };
+     });
+
+     return { item, avgCost, openingQty, totalIn, totalOut, closingQty: runningQty, closingValue: Number((runningQty * avgCost).toFixed(2)), rows };
+   }
+
+   function computeStagnantAndTurnoverReport({ daysThreshold = 60, warehouseId = 'ALL', fromDate = '', toDate = '' }) {
+     const { itemSummary } = computeStockSnapshot();
+     const today = new Date();
+     const stagnantItems = [];
+     const turnoverList = [];
+
+     AWADENO.items.forEach((item) => {
+       const txs = AWADENO.transactions
+         .filter((tx) => tx.itemId === item.id && (warehouseId === 'ALL' || tx.warehouseId === warehouseId))
+         .sort((a, b) => a.date.localeCompare(b.date));
+
+       let stockQty = 0;
+       let outQty = 0;
+       let outRevenue = 0;
+       let outCogs = 0;
+       let lastOutDate = null;
+       let lastAnyDate = null;
+
+       const avgCost = itemSummary[item.id]?.avgCost || 0;
+
+       txs.forEach((tx) => {
+         const meta = getDocMeta(tx.type);
+         if (meta.effect === 0) return;
+         const qty = Number(tx.qty || 0);
+         lastAnyDate = tx.date;
+
+         if (meta.effect > 0) {
+           stockQty += qty;
+         } else {
+           stockQty = Math.max(0, stockQty - qty);
+           lastOutDate = tx.date;
+           if ((!fromDate || tx.date >= fromDate) && (!toDate || tx.date <= toDate)) {
+             outQty += qty;
+             outCogs += qty * avgCost;
+             if (tx.type === 'SALE') outRevenue += Number(tx.subtotal || qty * Number(tx.unitPrice || 0));
+           }
+         }
+       });
+
+       const stockValue = Number((stockQty * avgCost).toFixed(2));
+       const refDateStr = lastOutDate || lastAnyDate;
+       const refDate = refDateStr ? new Date(refDateStr) : today;
+       const idleDays = Math.max(0, Math.floor((today - refDate) / (1000 * 60 * 60 * 24)));
+
+       if (stockQty > 0 && idleDays >= Number(daysThreshold || 0)) {
+         stagnantItems.push({
+           item,
+           stockQty,
+           avgCost,
+           stockValue,
+           lastOutDate: lastOutDate || (AWADENO.lang === 'ar' ? 'لم يُصرف نهائياً' : 'Never Issued'),
+           lastAnyDate: lastAnyDate || '-',
+           idleDays
+         });
+       }
+
+       const avgInventoryQty = Math.max(1, (stockQty + outQty) / 2);
+       const turnoverRate = Number((outQty / avgInventoryQty).toFixed(2));
+       const daysOfSupply = outQty > 0 ? Math.round((stockQty / outQty) * 30) : (stockQty > 0 ? 999 : 0);
+
+       turnoverList.push({
+         item,
+         stockQty,
+         outQty,
+         outCogs: Number(outCogs.toFixed(2)),
+         outRevenue: Number(outRevenue.toFixed(2)),
+         stockValue,
+         turnoverRate,
+         daysOfSupply
+       });
+     });
+
+     stagnantItems.sort((a, b) => b.idleDays - a.idleDays);
+     const fastestItems = [...turnoverList].sort((a, b) => b.turnoverRate - a.turnoverRate || b.outQty - a.outQty);
+     const slowestItems = [...turnoverList].sort((a, b) => a.turnoverRate - b.turnoverRate || b.stockQty - a.stockQty);
+
+     return { stagnantItems, fastestItems, slowestItems };
+   }
+
+   function computeComprehensiveStockLedger({ warehouseId = 'ALL', itemId = 'ALL', docType = 'ALL', fromDate = '', toDate = '' }) {
+     const filtered = AWADENO.transactions
+       .filter((tx) => {
+         if (warehouseId !== 'ALL' && tx.warehouseId !== warehouseId) return false;
+         if (itemId !== 'ALL' && tx.itemId !== itemId) return false;
+         if (docType !== 'ALL' && tx.type !== docType) return false;
+         if (fromDate && tx.date < fromDate) return false;
+         if (toDate && tx.date > toDate) return false;
+         return true;
+       })
+       .sort((a, b) => b.date.localeCompare(a.date));
+
+     let totalInQty = 0;
+     let totalOutQty = 0;
+     let totalInVal = 0;
+     let totalOutVal = 0;
+
+     const rows = filtered.map((tx) => {
+       const meta = getDocMeta(tx.type);
+       const item = AWADENO.items.find((i) => i.id === tx.itemId);
+       const qty = Number(tx.qty || 0);
+       const val = Number(tx.subtotal || qty * Number(tx.unitPrice || 0));
+
+       if (meta.effect > 0) {
+         totalInQty += qty;
+         totalInVal += val;
+       } else if (meta.effect < 0) {
+         totalOutQty += qty;
+         totalOutVal += val;
+       }
+
+       const statementDetail = [
+         AWADENO.lang === 'ar' ? meta.ar : meta.en,
+         item ? `${item.code} - ${item.name}` : '',
+         tx.entityId ? `${AWADENO.lang === 'ar' ? 'الجهة:' : 'Partner:'} ${getPartnerName(tx.entityId)}` : '',
+         tx.notes ? `(${tx.notes})` : ''
+       ].filter(Boolean).join(' | ');
+
+       return {
+         ...tx,
+         docLabel: AWADENO.lang === 'ar' ? meta.ar : meta.en,
+         effect: meta.effect,
+         warehouseName: getWarehouseName(tx.warehouseId),
+         itemName: item ? `${item.code} - ${item.name}` : '-',
+         partnerName: getPartnerName(tx.entityId),
+         statementDetail,
+         totalValue: Number(val.toFixed(2))
+       };
+     });
+
+     return {
+       rows,
+       totalInQty: Number(totalInQty.toFixed(2)),
+       totalOutQty: Number(totalOutQty.toFixed(2)),
+       totalInVal: Number(totalInVal.toFixed(2)),
+       totalOutVal: Number(totalOutVal.toFixed(2))
+     };
    }
    
    window.saveCommercialOrStockTx = function (txData) {
@@ -1046,42 +1332,345 @@
    };
    
    /* =========================================================
-      GRAPHICAL ANALYSIS (4 CHARTS)
+      AI COPILOT & PREDICTIVE INTELLIGENCE ENGINE
+      ========================================================= */
+
+   function generateAiBusinessInsights() {
+     const isAr = AWADENO.lang === 'ar';
+     const todayStr = new Date().toISOString().slice(0, 10);
+     const pnl = computeIncomeStatement({ mode: 'AS_OF', asOfDate: todayStr });
+     const bs = computeBalanceSheet();
+     const { stagnantItems, fastestItems } = computeStagnantAndTurnoverReport({ daysThreshold: 45 });
+     const { itemSummary } = computeStockSnapshot();
+     const balances = getAllAccountBalances();
+     const cashTotal = (balances['1101']?.netBalance || 0) + (balances['1102']?.netBalance || 0);
+     const arTotal = balances['1103']?.netBalance || 0;
+     const apTotal = balances['2101']?.netBalance || 0;
+     const insights = [];
+
+     if (pnl.netProfit < 0) {
+       insights.push({
+         level: 'CRITICAL',
+         color: '#ef4444',
+         icon: '🚨',
+         title: isAr ? 'تنبيه انخفاض الربحية (خسارة تشغيلية)' : 'Profitability Alert (Net Loss)',
+         detail: isAr
+           ? `صافي الربح التراكمي سالب بقيمة ${fmtNum(pnl.netProfit)} EGP. المصروفات التشغيلية (${fmtNum(pnl.operatingExpenses)} EGP) وتكلفة المبيعات (${fmtNum(pnl.cogs)} EGP) تتجاوز الإيرادات.`
+           : `Cumulative Net Profit is negative (${fmtNum(pnl.netProfit)} EGP). Review operating expenses (${fmtNum(pnl.operatingExpenses)} EGP) and item margins.`
+       });
+     } else if (pnl.netSales > 0) {
+       const grossMargin = ((pnl.grossProfit / pnl.netSales) * 100).toFixed(1);
+       const netMargin = ((pnl.netProfit / pnl.netSales) * 100).toFixed(1);
+       insights.push({
+         level: 'SUCCESS',
+         color: '#10b981',
+         icon: '💎',
+         title: isAr ? `تحليل هامش الربحية: مجمل ${grossMargin}% | صافي ${netMargin}%` : `Margin Health: Gross ${grossMargin}% | Net ${netMargin}%`,
+         detail: isAr
+           ? `حقق النشاط صافي مبيعات ${fmtNum(pnl.netSales)} EGP ومجمل ربح ${fmtNum(pnl.grossProfit)} EGP وصافي ربح ${fmtNum(pnl.netProfit)} EGP.`
+           : `Net sales reached ${fmtNum(pnl.netSales)} EGP with gross profit of ${fmtNum(pnl.grossProfit)} EGP and net income of ${fmtNum(pnl.netProfit)} EGP.`
+       });
+     }
+
+     if (stagnantItems.length > 0) {
+       const frozenCapital = stagnantItems.reduce((s, x) => s + x.stockValue, 0);
+       insights.push({
+         level: 'WARNING',
+         color: '#f59e0b',
+         icon: '🧊',
+         title: isAr ? `رصد ${stagnantItems.length} صنف راكد (رأس مال مجمد)` : `${stagnantItems.length} Stagnant Items Detected`,
+         detail: isAr
+           ? `توجد سيولة مجمدة بقيمة ${fmtNum(frozenCapital)} EGP في أصناف متوقفة لأكثر من 45 يوماً (أبرزها: ${stagnantItems[0].item.name} متوقف منذ ${stagnantItems[0].idleDays} يوماً). يُنصح بعمل عروض ترويجية.`
+           : `Frozen capital of ${fmtNum(frozenCapital)} EGP in items idle >45 days (top: ${stagnantItems[0].item.name}, ${stagnantItems[0].idleDays} days). Consider clearance promos.`
+       });
+     }
+
+     const reorderCandidates = fastestItems.filter((x) => x.outQty > 0 && x.stockQty <= Math.max(5, x.outQty * 0.25));
+     if (reorderCandidates.length > 0) {
+       insights.push({
+         level: 'INFO',
+         color: '#0284c7',
+         icon: '🛒',
+         title: isAr ? 'توقع نفاد المخزون وتوصية إعادة الطلب (Reorder AI)' : 'Stockout Forecast & Smart Reorder',
+         detail: isAr
+           ? `الأصناف سريعة الدوران التالية أوشكت على النفاد: ${reorderCandidates.slice(0, 3).map((x) => `${x.item.name} (متبقي ${fmtNum(x.stockQty, 0)})`).join('، ')}. يُوصى بإصدار أمر شراء فوري.`
+           : `High-turnover items running low: ${reorderCandidates.slice(0, 3).map((x) => `${x.item.name} (${fmtNum(x.stockQty, 0)} left)`).join(', ')}. Issue Purchase Order soon.`
+       });
+     }
+
+     // Anomaly detection: sales below average cost
+     const belowCostSales = AWADENO.transactions.filter((tx) => {
+       if (tx.type !== 'SALE') return false;
+       const avg = itemSummary[tx.itemId]?.avgCost || 0;
+       return avg > 0 && Number(tx.unitPrice || 0) < avg;
+     });
+     if (belowCostSales.length > 0) {
+       insights.push({
+         level: 'CRITICAL',
+         color: '#ec4899',
+         icon: '🕵️',
+         title: isAr ? `كشف شذوذ تسعير: ${belowCostSales.length} فاتورة بيع أقل من التكلفة` : `Pricing Anomaly: ${belowCostSales.length} Sales Below Cost`,
+         detail: isAr
+           ? `تم رصد فواتير مبيعات بسعر أقل من متوسط التكلفة المرجح (مثال: ${belowCostSales[0].docNo}). يرجى مراجعة صلاحيات الخصم والأسعار.`
+           : `Sales invoices detected below weighted average cost (e.g. ${belowCostSales[0].docNo}). Audit pricing and discounts.`
+       });
+     }
+
+     // Liquidity & Receivables insight
+     if (arTotal > cashTotal * 1.5 && arTotal > 0) {
+       insights.push({
+         level: 'WARNING',
+         color: '#8b5cf6',
+         icon: '💳',
+         title: isAr ? 'تنبيه تركز السيولة لدى العملاء (المدينون)' : 'Receivables Concentration Alert',
+         detail: isAr
+           ? `مديونية العملاء (${fmtNum(arTotal)} EGP) تفوق السيولة النقدية المتاحة (${fmtNum(cashTotal)} EGP). يُنصح بتسريع التحصيل النقدي.`
+           : `Accounts Receivable (${fmtNum(arTotal)} EGP) significantly exceeds Cash (${fmtNum(cashTotal)} EGP). Accelerate collections.`
+       });
+     }
+
+     if (!bs.isBalanced) {
+       insights.push({
+         level: 'CRITICAL',
+         color: '#ef4444',
+         icon: '⚖️',
+         title: isAr ? 'تحذير عدم توازن ميزان المراجعة' : 'Trial Balance Out of Balance',
+         detail: isAr ? 'يوجد فرق بين إجمالي الأصول والالتزامات وحقوق الملكية. راجع القيود اليدوية.' : 'Assets do not equal Liabilities + Equity. Audit manual journal entries.'
+       });
+     }
+
+     if (insights.length === 0) {
+       insights.push({
+         level: 'SUCCESS',
+         color: '#10b981',
+         icon: '✨',
+         title: isAr ? 'الوضع المالي والمخزني مستقر' : 'Financial & Inventory Health Optimal',
+         detail: isAr
+           ? `رصيد النقدية ${fmtNum(cashTotal)} EGP | التزامات الموردين ${fmtNum(apTotal)} EGP. ابدأ بتسجيل الحركات اليومية ليقوم الذكاء الاصطناعي بتوليد تنبؤات دقيقة.`
+           : `Cash balance ${fmtNum(cashTotal)} EGP | AP ${fmtNum(apTotal)} EGP. Record daily transactions for predictive AI forecasting.`
+       });
+     }
+
+     return insights;
+   }
+
+   function answerAiNaturalQuery(rawPrompt) {
+     const q = String(rawPrompt || '').trim();
+     const lower = q.toLowerCase();
+     const isAr = AWADENO.lang === 'ar';
+     const todayStr = new Date().toISOString().slice(0, 10);
+     const pnl = computeIncomeStatement({ mode: 'AS_OF', asOfDate: todayStr });
+     const bs = computeBalanceSheet();
+     const balances = getAllAccountBalances();
+     const { itemSummary } = computeStockSnapshot();
+     const { stagnantItems, fastestItems, slowestItems } = computeStagnantAndTurnoverReport({ daysThreshold: 45 });
+
+     const cashTotal = (balances['1101']?.netBalance || 0) + (balances['1102']?.netBalance || 0);
+     const invTotal = Object.values(itemSummary).reduce((s, x) => s + x.totalCost, 0);
+
+     if (/ربح|خسارة|دخل|مبيعات|profit|income|sales|revenue/.test(lower)) {
+       return isAr
+         ? `📊 **ملخص قائمة الدخل حتى تاريخه (${todayStr}):**
+• صافي المبيعات: **${fmtNum(pnl.netSales)} EGP**
+• تكلفة البضاعة المباعة (COGS): **${fmtNum(pnl.cogs)} EGP**
+• مجمل الربح: **${fmtNum(pnl.grossProfit)} EGP**
+• المصروفات التشغيلية: **${fmtNum(pnl.operatingExpenses)} EGP**
+• صافي الربح النهائي: **${fmtNum(pnl.netProfit)} EGP**`
+         : `📊 **Income Statement Summary (As of ${todayStr}):**
+• Net Sales: **${fmtNum(pnl.netSales)} EGP**
+• COGS: **${fmtNum(pnl.cogs)} EGP**
+• Gross Profit: **${fmtNum(pnl.grossProfit)} EGP**
+• Net Profit: **${fmtNum(pnl.netProfit)} EGP**`;
+     }
+
+     if (/راكد|رواكد|متوقف|stagnant|idle|dead/.test(lower)) {
+       if (!stagnantItems.length) {
+         return isAr ? '✅ لا توجد أصناف راكدة متوقفة لأكثر من 45 يوماً حالياً.' : '✅ No stagnant items idle >45 days found.';
+       }
+       const frozen = stagnantItems.reduce((s, x) => s + x.stockValue, 0);
+       const top3 = stagnantItems.slice(0, 5).map((x, i) => `${i + 1}. **${x.item.name}** — رصيد: ${fmtNum(x.stockQty, 0)} | قيمة: ${fmtNum(x.stockValue)} EGP | متوقف منذ ${x.idleDays} يوم`).join('\n');
+       return isAr
+         ? `🧊 **تحليل رواكد المخازن (${stagnantItems.length} صنف بإجمالي ${fmtNum(frozen)} EGP):**
+${top3}`
+         : `🧊 **Stagnant Stock (${stagnantItems.length} items, ${fmtNum(frozen)} EGP):**
+${top3}`;
+     }
+
+     if (/دوران|اكثر|أكثر|اقل|أقل|حركة|turnover|fast|slow|top/.test(lower)) {
+       const topFast = fastestItems.slice(0, 3).map((x, i) => `${i + 1}. **${x.item.name}** (معدل دوران: ${x.turnoverRate}x | منصرف: ${fmtNum(x.outQty, 0)})`).join('\n') || '-';
+       const topSlow = slowestItems.slice(0, 3).map((x, i) => `${i + 1}. **${x.item.name}** (معدل دوران: ${x.turnoverRate}x | رصيد: ${fmtNum(x.stockQty, 0)})`).join('\n') || '-';
+       return isAr
+         ? `🔄 **تحليل معدل دوران الأصناف:**
+**الأكثر حركة ودوراناً:**
+${topFast}
+
+**الأقل حركة ودوراناً:**
+${topSlow}`
+         : `🔄 **Inventory Turnover:**
+**Fastest:**
+${topFast}
+
+**Slowest:**
+${topSlow}`;
+     }
+
+     if (/خزينة|نقدية|بنك|سيولة|cash|bank|liquidity|balance/.test(lower)) {
+       return isAr
+         ? `🏦 **موقف السيولة والمركز المالي:**
+• الخزينة الرئيسية (1101): **${fmtNum(balances['1101']?.netBalance || 0)} EGP**
+• البنك (1102): **${fmtNum(balances['1102']?.netBalance || 0)} EGP**
+• إجمالي السيولة المتاحة: **${fmtNum(cashTotal)} EGP**
+• قيمة المخزون (IAS 2): **${fmtNum(invTotal)} EGP**
+• إجمالي الأصول: **${fmtNum(bs.totalAssets)} EGP**`
+         : `🏦 **Liquidity & Financial Position:**
+• Total Cash & Bank: **${fmtNum(cashTotal)} EGP**
+• Inventory Value: **${fmtNum(invTotal)} EGP**
+• Total Assets: **${fmtNum(bs.totalAssets)} EGP**`;
+     }
+
+     // Comprehensive Executive Summary fallback
+     const insights = generateAiBusinessInsights();
+     return isAr
+       ? `🤖 **التقرير التنفيذي الذكي الشامل (AWADENO AI):**
+• السيولة النقدية: **${fmtNum(cashTotal)} EGP** | قيمة المخزون: **${fmtNum(invTotal)} EGP**
+• صافي المبيعات: **${fmtNum(pnl.netSales)} EGP** | صافي الربح: **${fmtNum(pnl.netProfit)} EGP**
+• عدد الأصناف الراكدة: **${stagnantItems.length}**
+
+**أهم توصيات الذكاء الاصطناعي الآن:**
+${insights.map((ins) => `${ins.icon} **${ins.title}:** ${ins.detail}`).join('\n')}`
+       : `🤖 **AWADENO AI Executive Summary:**
+• Cash: **${fmtNum(cashTotal)} EGP** | Inventory: **${fmtNum(invTotal)} EGP**
+• Net Sales: **${fmtNum(pnl.netSales)} EGP** | Net Profit: **${fmtNum(pnl.netProfit)} EGP**
+
+**Key AI Recommendations:**
+${insights.map((ins) => `${ins.icon} **${ins.title}:** ${ins.detail}`).join('\n')}`;
+   }
+
+   window.askAwadenoAi = function (presetText = null) {
+     const inputEl = $('ai-chat-input');
+     const prompt = presetText !== null ? presetText : (inputEl ? inputEl.value : '');
+     if (!String(prompt || '').trim()) return;
+     const reply = answerAiNaturalQuery(prompt);
+     AWADENO.aiMessages.push(
+       { role: 'user', text: String(prompt).trim(), time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) },
+       { role: 'ai', text: reply, time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) }
+     );
+     if (inputEl) inputEl.value = '';
+     renderApp();
+   };
+
+   function renderAiCopilotView() {
+     const isAr = AWADENO.lang === 'ar';
+     const insights = generateAiBusinessInsights();
+     const quickPrompts = isAr
+       ? [
+           'ما هو ملخص الأرباح والخسائر والمبيعات حتى اليوم؟',
+           'ما هي الأصناف الراكدة في المخازن وقيمتها المجمدة؟',
+           'اعرض أكثر الأصناف وأقل الأصناف معدل دوران',
+           'ما هو موقف السيولة النقدية والمركز المالي؟'
+         ]
+       : [
+           'Show Profit & Loss and Sales summary as of today',
+           'List stagnant warehouse items and frozen value',
+           'Show highest and lowest turnover items',
+           'What is our current cash liquidity and balance sheet?'
+         ];
+
+     return `
+       <div class="aw-card" style="padding:18px;margin-bottom:14px;border-inline-start:4px solid #8b5cf6;">
+         <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:12px;">
+           <div>
+             <h2 style="margin:0 0 4px 0;">🤖 ${isAr ? 'مساعد الذكاء الاصطناعي والتحليلات التنبؤية (AWADENO AI Copilot)' : 'AWADENO AI Copilot & Predictive Analytics'}</h2>
+             <p style="margin:0;opacity:0.78;font-size:0.84rem;">${isAr ? 'تحليل لحظي للبيانات المالية والمخزنية، اكتشاف الشذوذ، توقع نفاد المخزون، والإجابة الفورية على استفسارات الإدارة' : 'Real-time financial & inventory intelligence, anomaly detection, and natural-language Q&A'}</p>
+           </div>
+           <button type="button" class="aw-btn aw-btn-primary" onclick="askAwadenoAi('${isAr ? 'أعطني التقرير التنفيذي الشامل والتوصيات' : 'Give me full executive summary'}')">✨ ${isAr ? 'توليد تقرير تنفيذي ذكي' : 'Generate Executive Brief'}</button>
+         </div>
+
+         <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(270px,1fr));gap:12px;">
+           ${insights.map((ins) => `
+             <div class="aw-kpi-card" style="border-inline-start:4px solid ${ins.color};">
+               <div style="font-weight:800;font-size:0.92rem;color:${ins.color};margin-bottom:5px;">${ins.icon} ${escHtml(ins.title)}</div>
+               <div style="font-size:0.83rem;line-height:1.55;opacity:0.92;">${escHtml(ins.detail)}</div>
+             </div>
+           `).join('')}
+         </div>
+       </div>
+
+       <div class="aw-card" style="padding:18px;">
+         <h3 style="margin:0 0 10px 0;">💬 ${isAr ? 'اسأل الذكاء الاصطناعي عن حساباتك ومخازنك' : 'Ask AI About Your Accounts & Warehouses'}</h3>
+         <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px;">
+           ${quickPrompts.map((qp) => `
+             <button type="button" class="aw-btn-sm" onclick="askAwadenoAi('${escHtml(qp)}')">⚡ ${escHtml(qp)}</button>
+           `).join('')}
+         </div>
+
+         <div style="border:1px solid var(--border);border-radius:10px;padding:12px;min-height:180px;max-height:360px;overflow-y:auto;background:var(--bg-kpi);margin-bottom:12px;display:grid;gap:10px;">
+           ${AWADENO.aiMessages.length === 0
+             ? `<div style="text-align:center;opacity:0.7;padding:28px 10px;font-size:0.88rem;">${isAr ? 'اختر أحد الأسئلة السريعة أعلاه أو اكتب سؤالك بالأسفل ليقوم الذكاء الاصطناعي بتحليل بيانات النظام فوراً.' : 'Select a quick prompt above or type your question below for instant AI analysis.'}</div>`
+             : AWADENO.aiMessages.map((m) => `
+                 <div style="padding:10px 13px;border-radius:10px;max-width:88%;justify-self:${m.role === 'user' ? 'start' : 'end'};background:${m.role === 'user' ? 'var(--accent)' : 'var(--bg-card)'};color:${m.role === 'user' ? 'var(--accent-text)' : 'var(--text-main)'};border:1px solid var(--border);white-space:pre-line;font-size:0.86rem;line-height:1.6;">
+                   <div style="font-size:0.72rem;opacity:0.75;margin-bottom:3px;">${m.role === 'user' ? (isAr ? 'أنت' : 'You') : '🤖 AWADENO AI'} • ${escHtml(m.time)}</div>
+                   <div>${escHtml(m.text).replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>')}</div>
+                 </div>
+               `).join('')
+           }
+         </div>
+
+         <div style="display:flex;gap:8px;">
+           <input id="ai-chat-input" class="aw-input" placeholder="${isAr ? 'اكتب سؤالك هنا (مثال: كم صافي الربح؟ أو ما هي الرواكد؟)...' : 'Ask a question...'}" onkeydown="if(event.key==='Enter'){event.preventDefault(); askAwadenoAi();}" />
+           <button type="button" class="aw-btn aw-btn-primary" onclick="askAwadenoAi()">🚀 ${isAr ? 'تحليل' : 'Ask'}</button>
+           ${AWADENO.aiMessages.length ? `<button type="button" class="aw-btn aw-btn-outline" onclick="AWADENO.aiMessages=[]; renderApp();">🗑️</button>` : ''}
+         </div>
+       </div>
+     `;
+   }
+
+   /* =========================================================
+      GRAPHICAL ANALYSIS (6 DETAILED CHARTS ON DASHBOARD)
       ========================================================= */
    
    function renderGraphicalAnalysisSection(metrics) {
+     const isAr = AWADENO.lang === 'ar';
      const barItems = [
-       { label: AWADENO.lang === 'ar' ? 'الخزينة والبنك' : 'Cash & Bank', value: Math.max(0, metrics.cashTotal), color: '#10b981' },
-       { label: AWADENO.lang === 'ar' ? 'صافي المبيعات' : 'Net Sales', value: Math.max(0, metrics.netSales), color: '#0284c7' },
-       { label: AWADENO.lang === 'ar' ? 'المخزون' : 'Inventory', value: Math.max(0, metrics.invTotal), color: '#eab308' },
-       { label: AWADENO.lang === 'ar' ? 'صافي الربح' : 'Net Profit', value: Math.max(0, metrics.netProfit), color: '#8b5cf6' }
+       { label: isAr ? 'الخزينة والبنك' : 'Cash & Bank', value: Math.max(0, metrics.cashTotal), color: '#10b981' },
+       { label: isAr ? 'صافي المبيعات' : 'Net Sales', value: Math.max(0, metrics.netSales), color: '#0284c7' },
+       { label: isAr ? 'المخزون' : 'Inventory', value: Math.max(0, metrics.invTotal), color: '#eab308' },
+       { label: isAr ? 'صافي الربح' : 'Net Profit', value: Math.max(0, metrics.netProfit), color: '#8b5cf6' }
      ];
      const maxVal = Math.max(100, ...barItems.map((i) => i.value));
    
      const cfItems = [
-       { label: AWADENO.lang === 'ar' ? 'تشغيلي' : 'Operating', val: metrics.cf.operating.netCash, color: '#0284c7' },
-       { label: AWADENO.lang === 'ar' ? 'استثماري' : 'Investing', val: metrics.cf.investing.netCash, color: '#8b5cf6' },
-       { label: AWADENO.lang === 'ar' ? 'تمويلي' : 'Financing', val: metrics.cf.financing.netCash, color: '#f59e0b' }
+       { label: isAr ? 'تشغيلي' : 'Operating', val: metrics.cf.operating.netCash, color: '#0284c7' },
+       { label: isAr ? 'استثماري' : 'Investing', val: metrics.cf.investing.netCash, color: '#8b5cf6' },
+       { label: isAr ? 'تمويلي' : 'Financing', val: metrics.cf.financing.netCash, color: '#f59e0b' }
      ];
      const maxAbsCf = Math.max(100, ...cfItems.map((c) => Math.abs(c.val)));
    
      const tradeItems = [
-       { label: AWADENO.lang === 'ar' ? 'المبيعات' : 'Sales', value: Math.max(0, metrics.salesGross), color: '#10b981' },
-       { label: AWADENO.lang === 'ar' ? 'المشتريات' : 'Purchases', value: Math.max(0, metrics.purchasesGross), color: '#f97316' }
+       { label: isAr ? 'المبيعات' : 'Sales', value: Math.max(0, metrics.salesGross), color: '#10b981' },
+       { label: isAr ? 'المشتريات' : 'Purchases', value: Math.max(0, metrics.purchasesGross), color: '#f97316' }
      ];
      const maxTrade = Math.max(100, ...tradeItems.map((tr) => tr.value));
    
      const expBreakdown = [
-       { label: AWADENO.lang === 'ar' ? 'تكلفة مبيعات' : 'COGS', value: Math.max(0, metrics.cogs), color: '#ef4444' },
-       { label: AWADENO.lang === 'ar' ? 'عمومية' : 'G&A', value: Math.max(0, metrics.gaExp), color: '#f59e0b' },
-       { label: AWADENO.lang === 'ar' ? 'بيع وتوزيع' : 'Selling', value: Math.max(0, metrics.sellExp), color: '#ec4899' }
+       { label: isAr ? 'تكلفة مبيعات' : 'COGS', value: Math.max(0, metrics.cogs), color: '#ef4444' },
+       { label: isAr ? 'عمومية' : 'G&A', value: Math.max(0, metrics.gaExp), color: '#f59e0b' },
+       { label: isAr ? 'بيع وتوزيع' : 'Selling', value: Math.max(0, metrics.sellExp), color: '#ec4899' }
      ];
      const maxExp = Math.max(100, ...expBreakdown.map((e) => e.value));
+
+     // Chart 5: Top 5 Fastest Moving Items
+     const topTurnover = (metrics.fastestItems || []).slice(0, 5);
+     const maxTurn = Math.max(1, ...topTurnover.map((x) => x.turnoverRate));
+
+     // Chart 6: Warehouse Stock Value Distribution
+     const whBars = (metrics.warehouseValues || []).slice(0, 5);
+     const maxWhVal = Math.max(100, ...whBars.map((w) => w.value));
    
      return `
-       <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(285px,1fr));gap:14px;margin-top:16px;">
+       <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:14px;margin-top:16px;">
          <div class="aw-card" style="padding:15px;">
-           <h3 style="margin:0 0 8px 0;font-size:0.95rem;">📈 ${AWADENO.lang === 'ar' ? 'المؤشرات المالية والمخزون' : 'Financial & Stock KPIs'}</h3>
+           <h3 style="margin:0 0 8px 0;font-size:0.95rem;">📈 ${isAr ? 'المؤشرات المالية والمخزون' : 'Financial & Stock KPIs'}</h3>
            <svg viewBox="0 0 420 205" style="width:100%;height:auto;display:block;">
              ${barItems.map((item, idx) => {
                const barHeight = Math.round((item.value / maxVal) * 125);
@@ -1098,7 +1687,7 @@
          </div>
    
          <div class="aw-card" style="padding:15px;">
-           <h3 style="margin:0 0 8px 0;font-size:0.95rem;">💸 ${AWADENO.lang === 'ar' ? 'التدفقات النقدية (IAS 7)' : 'Cash Flows (IAS 7)'}</h3>
+           <h3 style="margin:0 0 8px 0;font-size:0.95rem;">💸 ${isAr ? 'التدفقات النقدية (IAS 7)' : 'Cash Flows (IAS 7)'}</h3>
            <svg viewBox="0 0 420 205" style="width:100%;height:auto;display:block;">
              <line x1="25" y1="102" x2="400" y2="102" stroke="currentColor" stroke-opacity="0.35" stroke-dasharray="4,4" stroke-width="1.2"></line>
              ${cfItems.map((c, idx) => {
@@ -1118,7 +1707,7 @@
          </div>
    
          <div class="aw-card" style="padding:15px;">
-           <h3 style="margin:0 0 8px 0;font-size:0.95rem;">⚖️ ${AWADENO.lang === 'ar' ? 'المبيعات مقابل المشتريات' : 'Sales vs. Purchases'}</h3>
+           <h3 style="margin:0 0 8px 0;font-size:0.95rem;">⚖️ ${isAr ? 'المبيعات مقابل المشتريات' : 'Sales vs. Purchases'}</h3>
            <svg viewBox="0 0 420 205" style="width:100%;height:auto;display:block;">
              ${tradeItems.map((tr, idx) => {
                const h = Math.round((tr.value / maxTrade) * 125);
@@ -1135,7 +1724,7 @@
          </div>
    
          <div class="aw-card" style="padding:15px;">
-           <h3 style="margin:0 0 8px 0;font-size:0.95rem;">📉 ${AWADENO.lang === 'ar' ? 'توزيع المصروفات والتكاليف' : 'Expenses Breakdown'}</h3>
+           <h3 style="margin:0 0 8px 0;font-size:0.95rem;">📉 ${isAr ? 'توزيع المصروفات والتكاليف' : 'Expenses Breakdown'}</h3>
            <svg viewBox="0 0 420 205" style="width:100%;height:auto;display:block;">
              ${expBreakdown.map((eb, idx) => {
                const h = Math.round((eb.value / maxExp) * 125);
@@ -1149,6 +1738,52 @@
              }).join('')}
              <line x1="20" y1="155" x2="405" y2="155" stroke="currentColor" stroke-opacity="0.3" stroke-width="1.5"></line>
            </svg>
+         </div>
+
+         <div class="aw-card" style="padding:15px;">
+           <h3 style="margin:0 0 8px 0;font-size:0.95rem;">🔥 ${isAr ? 'أعلى الأصناف معدل دوران' : 'Top Turnover Items'}</h3>
+           ${topTurnover.length === 0
+             ? `<p style="opacity:0.65;font-size:0.84rem;margin:28px 0;text-align:center;">${isAr ? 'لا توجد بيانات حركة أصناف بعد' : 'No item movement data yet'}</p>`
+             : `<div style="display:grid;gap:9px;margin-top:8px;">
+                 ${topTurnover.map((it) => {
+                   const pct = Math.min(100, Math.round((it.turnoverRate / maxTurn) * 100));
+                   return `
+                     <div>
+                       <div style="display:flex;justify-content:space-between;font-size:0.8rem;margin-bottom:3px;">
+                         <span>${escHtml(it.item.name)}</span>
+                         <strong>${it.turnoverRate}x (${fmtNum(it.outQty, 0)})</strong>
+                       </div>
+                       <div style="height:8px;border-radius:6px;background:rgba(128,128,128,0.2);overflow:hidden;">
+                         <div style="height:100%;width:${pct}%;background:linear-gradient(90deg,#0284c7,#38bdf8);"></div>
+                       </div>
+                     </div>
+                   `;
+                 }).join('')}
+               </div>`
+           }
+         </div>
+
+         <div class="aw-card" style="padding:15px;">
+           <h3 style="margin:0 0 8px 0;font-size:0.95rem;">🏢 ${isAr ? 'توزيع قيمة المخزون على المخازن' : 'Stock Value by Warehouse'}</h3>
+           ${whBars.length === 0
+             ? `<p style="opacity:0.65;font-size:0.84rem;margin:28px 0;text-align:center;">${isAr ? 'لا توجد أرصدة مخزنية بعد' : 'No warehouse balances yet'}</p>`
+             : `<div style="display:grid;gap:9px;margin-top:8px;">
+                 ${whBars.map((w) => {
+                   const pct = Math.min(100, Math.round((w.value / maxWhVal) * 100));
+                   return `
+                     <div>
+                       <div style="display:flex;justify-content:space-between;font-size:0.8rem;margin-bottom:3px;">
+                         <span>${escHtml(w.name)}</span>
+                         <strong>${fmtNum(w.value, 0)} EGP</strong>
+                       </div>
+                       <div style="height:8px;border-radius:6px;background:rgba(128,128,128,0.2);overflow:hidden;">
+                         <div style="height:100%;width:${pct}%;background:linear-gradient(90deg,#eab308,#10b981);"></div>
+                       </div>
+                     </div>
+                   `;
+                 }).join('')}
+               </div>`
+           }
          </div>
        </div>
      `;
@@ -1202,48 +1837,78 @@
    };
    
    function renderDashboardSummary() {
+     const isAr = AWADENO.lang === 'ar';
      const balances = getAllAccountBalances();
-     const { itemSummary } = computeStockSnapshot();
-     const pnl = computeIncomeStatement();
+     const { itemSummary, warehouseItemSummary } = computeStockSnapshot();
+     const pnl = computeIncomeStatement({ mode: 'ALL' });
      const cf = computeStatementOfCashFlows(AWADENO.cashFlowFilters.fromDate, AWADENO.cashFlowFilters.toDate);
      const invTotal = Object.values(itemSummary).reduce((s, x) => s + x.totalCost, 0);
      const cashTotal = (balances['1101']?.netBalance || 0) + (balances['1102']?.netBalance || 0);
      const salesGross = AWADENO.transactions.filter((x) => x.type === 'SALE').reduce((s, x) => s + Number(x.subtotal || 0), 0);
      const purchasesGross = AWADENO.transactions.filter((x) => x.type === 'PURCHASE').reduce((s, x) => s + Number(x.subtotal || 0), 0);
+
+     const { stagnantItems, fastestItems } = computeStagnantAndTurnoverReport({ daysThreshold: 45 });
+     const aiTopInsight = generateAiBusinessInsights()[0];
+
+     const warehouseValues = AWADENO.warehouses.map((wh) => {
+       let val = 0;
+       Object.values(warehouseItemSummary).forEach((entry) => {
+         if (entry.warehouseId === wh.id) {
+           const avg = itemSummary[entry.itemId]?.avgCost || 0;
+           val += entry.qty * avg;
+         }
+       });
+       return { name: wh.name, value: Number(val.toFixed(2)) };
+     });
    
      return `
        <div class="aw-card" style="padding:18px;">
          <div class="aw-kpi-grid">
            <div class="aw-kpi-card" style="border-inline-start:4px solid #10b981;">
-             <div class="aw-kpi-label">${AWADENO.lang === 'ar' ? 'أرصدة الخزائن والبنوك' : 'Cash & Bank Balances'}</div>
+             <div class="aw-kpi-label">${isAr ? 'أرصدة الخزائن والبنوك' : 'Cash & Bank Balances'}</div>
              <div class="aw-kpi-val" style="color:#10b981;">${fmtNum(cashTotal)} EGP</div>
            </div>
            <div class="aw-kpi-card" style="border-inline-start:4px solid #0284c7;">
-             <div class="aw-kpi-label">${AWADENO.lang === 'ar' ? 'صافي التدفق النقدي' : 'Net Cash Flow'}</div>
+             <div class="aw-kpi-label">${isAr ? 'صافي التدفق النقدي' : 'Net Cash Flow'}</div>
              <div class="aw-kpi-val" style="color:#0284c7;">${cf.netChangeInCash >= 0 ? '+' : ''}${fmtNum(cf.netChangeInCash)} EGP</div>
            </div>
            <div class="aw-kpi-card" style="border-inline-start:4px solid #8b5cf6;">
-             <div class="aw-kpi-label">${AWADENO.lang === 'ar' ? 'صافي الربح (قائمة الدخل)' : 'Net Income'}</div>
+             <div class="aw-kpi-label">${isAr ? 'صافي الربح (قائمة الدخل)' : 'Net Income'}</div>
              <div class="aw-kpi-val" style="color:#8b5cf6;">${fmtNum(pnl.netProfit)} EGP</div>
            </div>
            <div class="aw-kpi-card" style="border-inline-start:4px solid #eab308;">
-             <div class="aw-kpi-label">${AWADENO.lang === 'ar' ? 'قيمة المخزون (IAS 2)' : 'Inventory Value'}</div>
+             <div class="aw-kpi-label">${isAr ? 'قيمة المخزون (IAS 2)' : 'Inventory Value'}</div>
              <div class="aw-kpi-val" style="color:#eab308;">${fmtNum(invTotal)} EGP</div>
            </div>
+           <div class="aw-kpi-card" style="border-inline-start:4px solid #ef4444;">
+             <div class="aw-kpi-label">${isAr ? 'أصناف راكدة (>45 يوم)' : 'Stagnant Items (>45d)'}</div>
+             <div class="aw-kpi-val" style="color:#ef4444;">${stagnantItems.length}</div>
+           </div>
          </div>
+
+         ${aiTopInsight ? `
+           <div style="margin-top:14px;padding:11px 14px;border-radius:10px;background:rgba(139,92,246,0.12);border:1px solid rgba(139,92,246,0.35);display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;">
+             <div style="font-size:0.85rem;">
+               <strong>🤖 ${escHtml(aiTopInsight.title)}:</strong> ${escHtml(aiTopInsight.detail)}
+             </div>
+             <button type="button" class="aw-btn-sm aw-btn-primary" onclick="switchMainTab('ai_copilot')">🤖 ${isAr ? 'فتح المساعد الذكي' : 'Open AI Copilot'}</button>
+           </div>
+         ` : ''}
    
-         <div style="margin-top:16px;display:flex;gap:8px;flex-wrap:wrap;">
-           <button type="button" class="aw-btn aw-btn-success" onclick="switchMainTab('treasury'); openCashVoucherModal('CASH_RECEIPT');">➕ ${AWADENO.lang === 'ar' ? 'سند استلام نقدية' : 'Cash Receipt'}</button>
-           <button type="button" class="aw-btn aw-btn-danger" onclick="switchMainTab('treasury'); openCashVoucherModal('CASH_PAYMENT');">➖ ${AWADENO.lang === 'ar' ? 'سند صرف نقدية' : 'Cash Payment'}</button>
-           <button type="button" class="aw-btn aw-btn-primary" onclick="openCashFlowStatement()">💸 ${AWADENO.lang === 'ar' ? 'قائمة التدفقات النقدية' : 'Cash Flows'}</button>
-           <button type="button" class="aw-btn aw-btn-outline" onclick="openAccountStatement('1101')">📑 ${AWADENO.lang === 'ar' ? 'كشف حساب' : 'Account Statement'}</button>
+         <div style="margin-top:14px;display:flex;gap:8px;flex-wrap:wrap;">
+           <button type="button" class="aw-btn aw-btn-success" onclick="switchMainTab('treasury'); openCashVoucherModal('CASH_RECEIPT');">➕ ${isAr ? 'سند استلام نقدية' : 'Cash Receipt'}</button>
+           <button type="button" class="aw-btn aw-btn-danger" onclick="switchMainTab('treasury'); openCashVoucherModal('CASH_PAYMENT');">➖ ${isAr ? 'سند صرف نقدية' : 'Cash Payment'}</button>
+           <button type="button" class="aw-btn aw-btn-primary" onclick="AWADENO.currentTab='accounts'; AWADENO.subTabs.accounts='income_stmt'; renderApp();">📊 ${isAr ? 'قائمة الدخل' : 'Income Statement'}</button>
+           <button type="button" class="aw-btn aw-btn-outline" onclick="AWADENO.currentTab='reports'; AWADENO.subTabs.reports='item_card'; renderApp();">📋 ${isAr ? 'حركة صنف' : 'Item Card'}</button>
+           <button type="button" class="aw-btn aw-btn-outline" onclick="AWADENO.currentTab='reports'; AWADENO.subTabs.reports='stock_ledger'; renderApp();">📦 ${isAr ? 'تقرير المخازن الشامل' : 'Full Stock Ledger'}</button>
          </div>
        </div>
    
        ${renderGraphicalAnalysisSection({
          cashTotal, netSales: pnl.netSales, invTotal, netProfit: pnl.netProfit,
          cf, salesGross, purchasesGross,
-         cogs: pnl.cogs, gaExp: balances['5103']?.netBalance || 0, sellExp: balances['5104']?.netBalance || 0
+         cogs: pnl.cogs, gaExp: balances['5103']?.netBalance || 0, sellExp: balances['5104']?.netBalance || 0,
+         fastestItems, warehouseValues
        })}
      `;
    }
@@ -1343,21 +2008,83 @@
    }
    
    function renderIncomeStatementView() {
-     const pnl = computeIncomeStatement();
+     const isAr = AWADENO.lang === 'ar';
+     const f = AWADENO.incomeFilters;
+     const pnl = computeIncomeStatement(f);
+     const isDetailed = f.detailLevel === 'DETAILED';
+
      return `
        <div class="aw-card" style="padding:18px;overflow-x:auto;">
-         <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;">
-           <h2 style="margin:0;">📊 ${AWADENO.lang === 'ar' ? 'قائمة الدخل (IFRS 18)' : 'Income Statement'}</h2>
-           <button type="button" class="aw-btn aw-btn-outline" onclick="exportIncomeStatementExcel()">📥 Excel</button>
+         <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:14px;">
+           <div>
+             <h2 style="margin:0 0 4px 0;">📊 ${isAr ? 'قائمة الدخل المحددة بفترة أو بتاريخ (IFRS 18)' : 'Income Statement (Period / As-Of Date)'}</h2>
+             <p style="margin:0;opacity:0.75;font-size:0.82rem;">
+               ${f.mode === 'PERIOD'
+                 ? (isAr ? `عن الفترة من ${f.fromDate || 'البداية'} إلى ${f.toDate || 'الآن'}` : `For period ${f.fromDate} to ${f.toDate}`)
+                 : (isAr ? `تراكمي حتى تاريخ ${f.asOfDate || 'اليوم'}` : `Cumulative as of ${f.asOfDate}`)}
+             </p>
+           </div>
+           <div style="display:flex;gap:6px;flex-wrap:wrap;">
+             <button type="button" class="aw-btn-sm ${isDetailed ? 'aw-btn-primary' : ''}" onclick="AWADENO.incomeFilters.detailLevel='DETAILED'; renderApp();">📋 ${isAr ? 'تفصيلي' : 'Detailed'}</button>
+             <button type="button" class="aw-btn-sm ${!isDetailed ? 'aw-btn-primary' : ''}" onclick="AWADENO.incomeFilters.detailLevel='SUMMARY'; renderApp();">📑 ${isAr ? 'مختصر' : 'Summary'}</button>
+             <button type="button" class="aw-btn aw-btn-outline" onclick="exportIncomeStatementExcel()">📥 Excel</button>
+           </div>
          </div>
+
+         <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px;margin-bottom:14px;padding:12px;border-radius:10px;background:var(--bg-kpi);">
+           <div>
+             <label style="display:block;font-size:0.78rem;margin-bottom:4px;">${isAr ? 'نوع التحديد الزمني:' : 'Filter Type:'}</label>
+             <select class="aw-input" onchange="AWADENO.incomeFilters.mode=this.value; renderApp();">
+               <option value="PERIOD" ${f.mode === 'PERIOD' ? 'selected' : ''}>${isAr ? 'محدد بفترة (من - إلى)' : 'Date Range (From - To)'}</option>
+               <option value="AS_OF" ${f.mode === 'AS_OF' ? 'selected' : ''}>${isAr ? 'محدد بتاريخ (حتى تاريخ)' : 'As of Specific Date'}</option>
+             </select>
+           </div>
+           ${f.mode === 'PERIOD' ? `
+             <div>
+               <label style="display:block;font-size:0.78rem;margin-bottom:4px;">${isAr ? 'من تاريخ:' : 'From Date:'}</label>
+               <input type="date" class="aw-input" value="${f.fromDate}" onchange="AWADENO.incomeFilters.fromDate=this.value; renderApp();" />
+             </div>
+             <div>
+               <label style="display:block;font-size:0.78rem;margin-bottom:4px;">${isAr ? 'إلى تاريخ:' : 'To Date:'}</label>
+               <input type="date" class="aw-input" value="${f.toDate}" onchange="AWADENO.incomeFilters.toDate=this.value; renderApp();" />
+             </div>
+           ` : `
+             <div>
+               <label style="display:block;font-size:0.78rem;margin-bottom:4px;">${isAr ? 'حتى تاريخ:' : 'As of Date:'}</label>
+               <input type="date" class="aw-input" value="${f.asOfDate}" onchange="AWADENO.incomeFilters.asOfDate=this.value; renderApp();" />
+             </div>
+           `}
+         </div>
+
          <table class="aw-table">
+           <thead>
+             <tr>
+               <th>${isAr ? 'البند / الحساب' : 'Line Item / Account'}</th>
+               <th>${isAr ? 'القيمة (EGP)' : 'Amount (EGP)'}</th>
+             </tr>
+           </thead>
            <tbody>
-             <tr><td>${AWADENO.lang === 'ar' ? 'صافي المبيعات' : 'Net Sales'}</td><td>${fmtNum(pnl.netSales)}</td></tr>
-             <tr><td>${AWADENO.lang === 'ar' ? 'تكلفة البضاعة المباعة' : 'COGS'}</td><td>(${fmtNum(pnl.cogs)})</td></tr>
-             <tr style="font-weight:700;"><td>${AWADENO.lang === 'ar' ? 'مجمل الربح' : 'Gross Profit'}</td><td style="color:#eab308;">${fmtNum(pnl.grossProfit)}</td></tr>
-             <tr><td>${AWADENO.lang === 'ar' ? 'إيرادات أخرى' : 'Other Revenue'}</td><td>${fmtNum(pnl.otherRevenues)}</td></tr>
-             <tr><td>${AWADENO.lang === 'ar' ? 'مصروفات تشغيلية' : 'Operating Expenses'}</td><td>(${fmtNum(pnl.operatingExpenses)})</td></tr>
-             <tr style="font-weight:800;"><td>${AWADENO.lang === 'ar' ? 'صافي الربح / الخسارة' : 'Net Profit / Loss'}</td><td style="color:#10b981;">${fmtNum(pnl.netProfit)} EGP</td></tr>
+             ${isDetailed ? pnl.revRows.filter((r) => r.code === '4101' || r.code === '4102').map((r) => `
+               <tr><td style="padding-inline-start:22px;opacity:0.9;">• ${escHtml(getAccountName(r.code))}</td><td>${fmtNum(r.amount)}</td></tr>
+             `).join('') : ''}
+             <tr style="font-weight:700;background:rgba(2,132,199,0.06);"><td>${isAr ? 'صافي المبيعات' : 'Net Sales'}</td><td>${fmtNum(pnl.netSales)}</td></tr>
+             <tr><td>${isAr ? 'تكلفة البضاعة المباعة (COGS)' : 'Cost of Goods Sold'}</td><td style="color:#ef4444;">(${fmtNum(pnl.cogs)})</td></tr>
+             <tr style="font-weight:800;background:rgba(234,179,8,0.08);"><td>${isAr ? 'مجمل الربح' : 'Gross Profit'}</td><td style="color:#eab308;">${fmtNum(pnl.grossProfit)}</td></tr>
+
+             ${isDetailed ? pnl.revRows.filter((r) => r.code !== '4101' && r.code !== '4102').map((r) => `
+               <tr><td style="padding-inline-start:22px;opacity:0.9;">• ${escHtml(getAccountName(r.code))}</td><td>${fmtNum(r.amount)}</td></tr>
+             `).join('') : ''}
+             <tr><td>${isAr ? 'إجمالي الإيرادات الأخرى' : 'Other Revenues'}</td><td>${fmtNum(pnl.otherRevenues)}</td></tr>
+
+             ${isDetailed ? pnl.expRows.filter((e) => e.code !== '5101').map((e) => `
+               <tr><td style="padding-inline-start:22px;opacity:0.9;">• ${escHtml(getAccountName(e.code))}</td><td>(${fmtNum(e.amount)})</td></tr>
+             `).join('') : ''}
+             <tr><td>${isAr ? 'إجمالي المصروفات التشغيلية والإدارية' : 'Operating Expenses'}</td><td style="color:#ef4444;">(${fmtNum(pnl.operatingExpenses)})</td></tr>
+
+             <tr style="font-weight:900;font-size:1.05rem;background:rgba(16,185,129,0.12);">
+               <td>${isAr ? 'صافي الربح / (الخسارة) عن الفترة' : 'Net Profit / (Loss)'}</td>
+               <td style="color:${pnl.netProfit >= 0 ? '#10b981' : '#ef4444'};">${fmtNum(pnl.netProfit)} EGP</td>
+             </tr>
            </tbody>
          </table>
        </div>
@@ -1365,28 +2092,48 @@
    }
    
    function renderBalanceSheetView() {
+     const isAr = AWADENO.lang === 'ar';
      const bs = computeBalanceSheet();
+     const isDetailed = AWADENO.financialReportMode === 'DETAILED';
+     const currentAssets = bs.assets.filter((a) => a.sub_category === 'CURRENT_ASSET' || String(a.code).startsWith('11')).reduce((s, a) => s + a.balance, 0);
+     const nonCurrentAssets = bs.assets.filter((a) => !(a.sub_category === 'CURRENT_ASSET' || String(a.code).startsWith('11'))).reduce((s, a) => s + a.balance, 0);
+
      return `
        <div class="aw-card" style="padding:18px;">
-         <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;">
-           <h2 style="margin:0;">🏛️ ${AWADENO.lang === 'ar' ? 'قائمة المركز المالي' : 'Balance Sheet'}</h2>
-           <span style="font-weight:700;color:${bs.isBalanced ? '#10b981' : '#ef4444'};">${bs.isBalanced ? '✅ Balanced' : '⚠️ Unbalanced'}</span>
+         <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:12px;">
+           <h2 style="margin:0;">🏛️ ${isAr ? 'قائمة المركز المالي' : 'Balance Sheet'}</h2>
+           <div style="display:flex;gap:8px;align-items:center;">
+             <button type="button" class="aw-btn-sm ${isDetailed ? 'aw-btn-primary' : ''}" onclick="AWADENO.financialReportMode='DETAILED'; renderApp();">📋 ${isAr ? 'تفصيلي' : 'Detailed'}</button>
+             <button type="button" class="aw-btn-sm ${!isDetailed ? 'aw-btn-primary' : ''}" onclick="AWADENO.financialReportMode='SUMMARY'; renderApp();">📑 ${isAr ? 'مختصر' : 'Summary'}</button>
+             <span style="font-weight:700;color:${bs.isBalanced ? '#10b981' : '#ef4444'};">${bs.isBalanced ? '✅ Balanced' : '⚠️ Unbalanced'}</span>
+           </div>
          </div>
          <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:14px;overflow-x:auto;">
            <table class="aw-table">
-             <thead><tr><th>${AWADENO.lang === 'ar' ? 'الأصول' : 'Assets'}</th><th>EGP</th></tr></thead>
+             <thead><tr><th>${isAr ? 'الأصول' : 'Assets'}</th><th>EGP</th></tr></thead>
              <tbody>
-               ${bs.assets.map((a) => `<tr><td>${escHtml(getAccountName(a.code))}</td><td>${fmtNum(a.balance)}</td></tr>`).join('')}
-               <tr style="font-weight:800;"><td>${AWADENO.lang === 'ar' ? 'إجمالي الأصول' : 'Total Assets'}</td><td>${fmtNum(bs.totalAssets)}</td></tr>
+               ${isDetailed
+                 ? bs.assets.map((a) => `<tr><td>${escHtml(getAccountName(a.code))}</td><td>${fmtNum(a.balance)}</td></tr>`).join('')
+                 : `
+                   <tr><td>${isAr ? 'الأصول المتداولة' : 'Current Assets'}</td><td>${fmtNum(currentAssets)}</td></tr>
+                   <tr><td>${isAr ? 'الأصول غير المتداولة (الثابتة)' : 'Non-Current Assets'}</td><td>${fmtNum(nonCurrentAssets)}</td></tr>
+                 `
+               }
+               <tr style="font-weight:800;"><td>${isAr ? 'إجمالي الأصول' : 'Total Assets'}</td><td>${fmtNum(bs.totalAssets)}</td></tr>
              </tbody>
            </table>
            <table class="aw-table">
-             <thead><tr><th>${AWADENO.lang === 'ar' ? 'الالتزامات وحقوق الملكية' : 'Liabilities & Equity'}</th><th>EGP</th></tr></thead>
+             <thead><tr><th>${isAr ? 'الالتزامات وحقوق الملكية' : 'Liabilities & Equity'}</th><th>EGP</th></tr></thead>
              <tbody>
-               ${bs.liabilities.map((l) => `<tr><td>${escHtml(getAccountName(l.code))}</td><td>${fmtNum(l.balance)}</td></tr>`).join('')}
-               ${bs.equity.map((e) => `<tr><td>${escHtml(getAccountName(e.code))}</td><td>${fmtNum(e.balance)}</td></tr>`).join('')}
-               <tr><td>${AWADENO.lang === 'ar' ? 'صافي ربح الفترة' : 'Period Net Income'}</td><td>${fmtNum(bs.netCurrentPeriodIncome)}</td></tr>
-               <tr style="font-weight:800;"><td>${AWADENO.lang === 'ar' ? 'الإجمالي' : 'Total'}</td><td>${fmtNum(bs.totalLiabAndEquity)}</td></tr>
+               ${isDetailed ? `
+                 ${bs.liabilities.map((l) => `<tr><td>${escHtml(getAccountName(l.code))}</td><td>${fmtNum(l.balance)}</td></tr>`).join('')}
+                 ${bs.equity.map((e) => `<tr><td>${escHtml(getAccountName(e.code))}</td><td>${fmtNum(e.balance)}</td></tr>`).join('')}
+               ` : `
+                 <tr><td>${isAr ? 'إجمالي الالتزامات' : 'Total Liabilities'}</td><td>${fmtNum(bs.totalLiabilities)}</td></tr>
+                 <tr><td>${isAr ? 'حقوق الملكية الأساسية' : 'Base Equity'}</td><td>${fmtNum(bs.totalEquityWithNetIncome - bs.netCurrentPeriodIncome)}</td></tr>
+               `}
+               <tr><td>${isAr ? 'صافي ربح الفترة' : 'Period Net Income'}</td><td>${fmtNum(bs.netCurrentPeriodIncome)}</td></tr>
+               <tr style="font-weight:800;"><td>${isAr ? 'الإجمالي' : 'Total'}</td><td>${fmtNum(bs.totalLiabAndEquity)}</td></tr>
              </tbody>
            </table>
          </div>
@@ -1637,6 +2384,10 @@
          <button type="button" class="aw-btn ${sub === 'stock_tx' ? 'aw-btn-primary' : 'aw-btn-outline'}" onclick="switchSubTab('inventory','stock_tx')">🔄 ${AWADENO.lang === 'ar' ? 'أذون المخازن' : 'Stock Vouchers'}</button>
          <button type="button" class="aw-btn ${sub === 'warehouses' ? 'aw-btn-primary' : 'aw-btn-outline'}" onclick="switchSubTab('inventory','warehouses')">🏢 ${AWADENO.lang === 'ar' ? 'تكويد المخازن' : 'Warehouses'}</button>
          <button type="button" class="aw-btn ${sub === 'items' ? 'aw-btn-primary' : 'aw-btn-outline'}" onclick="switchSubTab('inventory','items')">🏷️ ${AWADENO.lang === 'ar' ? 'تكويد الأصناف' : 'Items'}</button>
+         <button type="button" class="aw-btn aw-btn-outline" onclick="AWADENO.currentTab='reports'; AWADENO.subTabs.reports='item_card'; renderApp();">📋 ${AWADENO.lang === 'ar' ? 'حركة صنف' : 'Item Card'}</button>
+         <button type="button" class="aw-btn aw-btn-outline" onclick="AWADENO.currentTab='reports'; AWADENO.subTabs.reports='stagnant'; renderApp();">🧊 ${AWADENO.lang === 'ar' ? 'الرواكد' : 'Stagnant'}</button>
+         <button type="button" class="aw-btn aw-btn-outline" onclick="AWADENO.currentTab='reports'; AWADENO.subTabs.reports='turnover'; renderApp();">🔄 ${AWADENO.lang === 'ar' ? 'معدل الدوران' : 'Turnover'}</button>
+         <button type="button" class="aw-btn aw-btn-outline" onclick="AWADENO.currentTab='reports'; AWADENO.subTabs.reports='stock_ledger'; renderApp();">📊 ${AWADENO.lang === 'ar' ? 'حركات المخازن الشاملة' : 'Full Ledger'}</button>
        </div>
    
        ${sub === 'balances' ? `
@@ -1768,17 +2519,407 @@
      `;
    }
    
-   function renderUnifiedReportsHub() {
+   function renderItemCardReportView() {
+     const isAr = AWADENO.lang === 'ar';
+     if (!AWADENO.itemCardFilters.itemId && AWADENO.items.length) {
+       AWADENO.itemCardFilters.itemId = AWADENO.items[0].id;
+     }
+     const f = AWADENO.itemCardFilters;
+     const card = computeItemMovementCard(f);
+
      return `
        <div class="aw-card" style="padding:18px;">
-         <h2 style="margin:0 0 12px 0;">📈 ${AWADENO.lang === 'ar' ? 'مركز التقارير الموحد' : 'Unified Reports Center'}</h2>
-         <div style="display:flex;gap:8px;flex-wrap:wrap;">
-           <button type="button" class="aw-btn aw-btn-primary" onclick="openCashFlowStatement()">💸 ${AWADENO.lang === 'ar' ? 'قائمة التدفقات النقدية' : 'Cash Flows'}</button>
-           <button type="button" class="aw-btn aw-btn-outline" onclick="AWADENO.currentTab='accounts'; AWADENO.subTabs.accounts='income_stmt'; renderApp();">📊 ${AWADENO.lang === 'ar' ? 'قائمة الدخل' : 'Income'}</button>
-           <button type="button" class="aw-btn aw-btn-outline" onclick="AWADENO.currentTab='accounts'; AWADENO.subTabs.accounts='balance_sheet'; renderApp();">🏛️ ${AWADENO.lang === 'ar' ? 'المركز المالي' : 'Balance Sheet'}</button>
-           <button type="button" class="aw-btn aw-btn-outline" onclick="openAccountStatement('1101')">📑 ${AWADENO.lang === 'ar' ? 'كشف حساب' : 'Statement'}</button>
+         <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:12px;">
+           <h3 style="margin:0;">📋 ${isAr ? 'تقرير حركة صنف تفصيلي (كارت الصنف)' : 'Item Movement Card Report'}</h3>
+           <button type="button" class="aw-btn aw-btn-outline" onclick="exportItemCardExcel()">📥 Excel</button>
+         </div>
+
+         <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px;margin-bottom:14px;padding:12px;border-radius:10px;background:var(--bg-kpi);">
+           <div>
+             <label style="display:block;font-size:0.78rem;margin-bottom:4px;">${isAr ? 'الصنف:' : 'Item:'}</label>
+             <select class="aw-input" onchange="AWADENO.itemCardFilters.itemId=this.value; renderApp();">
+               ${AWADENO.items.map((it) => `<option value="${it.id}" ${f.itemId === it.id ? 'selected' : ''}>${escHtml(it.code)} — ${escHtml(it.name)}</option>`).join('')}
+             </select>
+           </div>
+           <div>
+             <label style="display:block;font-size:0.78rem;margin-bottom:4px;">${isAr ? 'المخزن:' : 'Warehouse:'}</label>
+             <select class="aw-input" onchange="AWADENO.itemCardFilters.warehouseId=this.value; renderApp();">
+               <option value="ALL" ${f.warehouseId === 'ALL' ? 'selected' : ''}>${isAr ? 'جميع المخازن' : 'All Warehouses'}</option>
+               ${AWADENO.warehouses.map((w) => `<option value="${w.id}" ${f.warehouseId === w.id ? 'selected' : ''}>${escHtml(w.code)} — ${escHtml(w.name)}</option>`).join('')}
+             </select>
+           </div>
+           <div>
+             <label style="display:block;font-size:0.78rem;margin-bottom:4px;">${isAr ? 'من تاريخ:' : 'From:'}</label>
+             <input type="date" class="aw-input" value="${f.fromDate}" onchange="AWADENO.itemCardFilters.fromDate=this.value; renderApp();" />
+           </div>
+           <div>
+             <label style="display:block;font-size:0.78rem;margin-bottom:4px;">${isAr ? 'إلى تاريخ:' : 'To:'}</label>
+             <input type="date" class="aw-input" value="${f.toDate}" onchange="AWADENO.itemCardFilters.toDate=this.value; renderApp();" />
+           </div>
+         </div>
+
+         ${!card ? `<p style="opacity:0.7;">${isAr ? 'يرجى تكويد صنف أولاً لعرض حركته.' : 'Please add an item first.'}</p>` : `
+           <div class="aw-kpi-grid" style="margin-bottom:14px;">
+             <div class="aw-kpi-card"><div class="aw-kpi-label">${isAr ? 'رصيد أول الفترة' : 'Opening Qty'}</div><div class="aw-kpi-val">${fmtNum(card.openingQty, 2)}</div></div>
+             <div class="aw-kpi-card"><div class="aw-kpi-label">${isAr ? 'إجمالي الوارد (+)' : 'Total In (+)'}</div><div class="aw-kpi-val" style="color:#10b981;">+${fmtNum(card.totalIn, 2)}</div></div>
+             <div class="aw-kpi-card"><div class="aw-kpi-label">${isAr ? 'إجمالي المنصرف (-)' : 'Total Out (-)'}</div><div class="aw-kpi-val" style="color:#ef4444;">-${fmtNum(card.totalOut, 2)}</div></div>
+             <div class="aw-kpi-card"><div class="aw-kpi-label">${isAr ? 'الرصيد الختامي' : 'Closing Qty'}</div><div class="aw-kpi-val" style="color:#0284c7;">${fmtNum(card.closingQty, 2)} (${fmtNum(card.closingValue)} EGP)</div></div>
+           </div>
+
+           <div style="overflow-x:auto;">
+             <table class="aw-table">
+               <thead>
+                 <tr>
+                   <th>${isAr ? 'التاريخ' : 'Date'}</th>
+                   <th>${isAr ? 'المستند' : 'Doc #'}</th>
+                   <th>${isAr ? 'نوع الحركة' : 'Type'}</th>
+                   <th>${isAr ? 'المخزن' : 'Warehouse'}</th>
+                   <th>${isAr ? 'الجهة / البيان' : 'Partner / Notes'}</th>
+                   <th>${isAr ? 'وارد (+)' : 'In (+)'}</th>
+                   <th>${isAr ? 'منصرف (-)' : 'Out (-)'}</th>
+                   <th>${isAr ? 'الرصيد التراكمي' : 'Running Qty'}</th>
+                   <th>${isAr ? 'قيمة الرصيد' : 'Balance Value'}</th>
+                 </tr>
+               </thead>
+               <tbody>
+                 ${card.rows.length === 0 ? `<tr><td colspan="9" style="text-align:center;opacity:0.7;">${isAr ? 'لا توجد حركات خلال الفترة المحددة' : 'No movements in range'}</td></tr>` :
+                   card.rows.map((r) => `
+                     <tr>
+                       <td>${escHtml(r.date)}</td>
+                       <td><strong>${escHtml(r.docNo)}</strong></td>
+                       <td>${escHtml(r.docLabel)}</td>
+                       <td>${escHtml(r.warehouseName)}</td>
+                       <td>${escHtml(r.partnerName)} ${r.notes ? `— ${escHtml(r.notes)}` : ''}</td>
+                       <td style="color:#10b981;font-weight:700;">${r.qtyIn > 0 ? fmtNum(r.qtyIn, 2) : '—'}</td>
+                       <td style="color:#ef4444;font-weight:700;">${r.qtyOut > 0 ? fmtNum(r.qtyOut, 2) : '—'}</td>
+                       <td style="font-weight:800;">${fmtNum(r.runningQty, 2)}</td>
+                       <td>${fmtNum(r.runningValue)}</td>
+                     </tr>
+                   `).join('')
+                 }
+               </tbody>
+             </table>
+           </div>
+         `}
+       </div>
+     `;
+   }
+
+   function renderStagnantItemsReportView() {
+     const isAr = AWADENO.lang === 'ar';
+     const f = AWADENO.stagnantFilters;
+     const { stagnantItems } = computeStagnantAndTurnoverReport({ daysThreshold: f.days, warehouseId: f.warehouseId });
+     const totalFrozenValue = stagnantItems.reduce((s, x) => s + x.stockValue, 0);
+
+     return `
+       <div class="aw-card" style="padding:18px;">
+         <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:12px;">
+           <div>
+             <h3 style="margin:0 0 4px 0;">🧊 ${isAr ? 'تقرير رواكد الأصناف في المخازن' : 'Stagnant / Slow-Moving Warehouse Stock Report'}</h3>
+             <p style="margin:0;opacity:0.75;font-size:0.82rem;">${isAr ? 'رصد الأصناف المتوقفة عن الصرف أو البيع وتحديد قيمة رأس المال المجمد' : 'Identifies idle stock and frozen working capital'}</p>
+           </div>
+           <button type="button" class="aw-btn aw-btn-outline" onclick="exportStagnantExcel()">📥 Excel</button>
+         </div>
+
+         <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:10px;margin-bottom:14px;padding:12px;border-radius:10px;background:var(--bg-kpi);">
+           <div>
+             <label style="display:block;font-size:0.78rem;margin-bottom:4px;">${isAr ? 'مدة الركود (بالأيام):' : 'Idle Days Threshold:'}</label>
+             <select class="aw-input" onchange="AWADENO.stagnantFilters.days=Number(this.value); renderApp();">
+               ${[15, 30, 45, 60, 90, 120, 180, 365].map((d) => `<option value="${d}" ${Number(f.days) === d ? 'selected' : ''}>${d} ${isAr ? 'يوم فأكثر' : 'days or more'}</option>`).join('')}
+             </select>
+           </div>
+           <div>
+             <label style="display:block;font-size:0.78rem;margin-bottom:4px;">${isAr ? 'المخزن:' : 'Warehouse:'}</label>
+             <select class="aw-input" onchange="AWADENO.stagnantFilters.warehouseId=this.value; renderApp();">
+               <option value="ALL" ${f.warehouseId === 'ALL' ? 'selected' : ''}>${isAr ? 'جميع المخازن' : 'All Warehouses'}</option>
+               ${AWADENO.warehouses.map((w) => `<option value="${w.id}" ${f.warehouseId === w.id ? 'selected' : ''}>${escHtml(w.code)} — ${escHtml(w.name)}</option>`).join('')}
+             </select>
+           </div>
+           <div class="aw-kpi-card">
+             <div class="aw-kpi-label">${isAr ? 'عدد الأصناف الراكدة' : 'Stagnant Items Count'}</div>
+             <div class="aw-kpi-val" style="color:#f59e0b;">${stagnantItems.length}</div>
+           </div>
+           <div class="aw-kpi-card">
+             <div class="aw-kpi-label">${isAr ? 'إجمالي رأس المال الراكد' : 'Total Frozen Value'}</div>
+             <div class="aw-kpi-val" style="color:#ef4444;">${fmtNum(totalFrozenValue)} EGP</div>
+           </div>
+         </div>
+
+         <div style="overflow-x:auto;">
+           <table class="aw-table">
+             <thead>
+               <tr>
+                 <th>${isAr ? 'الكود' : 'Code'}</th>
+                 <th>${isAr ? 'اسم الصنف' : 'Item'}</th>
+                 <th>${isAr ? 'الرصيد الحالي' : 'Stock Qty'}</th>
+                 <th>${isAr ? 'متوسط التكلفة' : 'Avg Cost'}</th>
+                 <th>${isAr ? 'قيمة المخزون الراكد' : 'Frozen Value'}</th>
+                 <th>${isAr ? 'تاريخ آخر صرف' : 'Last Out Date'}</th>
+                 <th>${isAr ? 'أيام التوقف' : 'Idle Days'}</th>
+               </tr>
+             </thead>
+             <tbody>
+               ${stagnantItems.length === 0 ? `<tr><td colspan="7" style="text-align:center;opacity:0.7;">${isAr ? 'ممتاز! لا توجد أصناف راكدة مطابقة للمدة المحددة' : 'Great! No stagnant items found'}</td></tr>` :
+                 stagnantItems.map((s) => `
+                   <tr>
+                     <td><strong>${escHtml(s.item.code)}</strong></td>
+                     <td>${escHtml(s.item.name)}</td>
+                     <td>${fmtNum(s.stockQty, 2)}</td>
+                     <td>${fmtNum(s.avgCost, 4)}</td>
+                     <td style="font-weight:800;color:#ef4444;">${fmtNum(s.stockValue)} EGP</td>
+                     <td>${escHtml(s.lastOutDate)}</td>
+                     <td><span style="padding:3px 8px;border-radius:6px;background:rgba(239,68,68,0.15);color:#ef4444;font-weight:700;">${s.idleDays} ${isAr ? 'يوم' : 'd'}</span></td>
+                   </tr>
+                 `).join('')
+               }
+             </tbody>
+           </table>
          </div>
        </div>
+     `;
+   }
+
+   function renderTurnoverReportView() {
+     const isAr = AWADENO.lang === 'ar';
+     const f = AWADENO.turnoverFilters;
+     const { fastestItems, slowestItems } = computeStagnantAndTurnoverReport({
+       warehouseId: f.warehouseId,
+       fromDate: f.fromDate,
+       toDate: f.toDate
+     });
+     const topFast = fastestItems.slice(0, f.limit || 10);
+     const topSlow = slowestItems.slice(0, f.limit || 10);
+
+     return `
+       <div class="aw-card" style="padding:18px;">
+         <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:12px;">
+           <div>
+             <h3 style="margin:0 0 4px 0;">🔄 ${isAr ? 'تقرير معدل دوران الأصناف (الأكثر حركة والأقل حركة)' : 'Inventory Turnover Report (Fastest vs. Slowest)'}</h3>
+             <p style="margin:0;opacity:0.75;font-size:0.82rem;">${isAr ? 'مقارنة الأصناف الأسرع دوراناً والأبطأ دوراناً خلال الفترة المحددة' : 'Compares highest and lowest turnover items'}</p>
+           </div>
+           <button type="button" class="aw-btn aw-btn-outline" onclick="exportTurnoverExcel()">📥 Excel</button>
+         </div>
+
+         <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px;margin-bottom:14px;padding:12px;border-radius:10px;background:var(--bg-kpi);">
+           <div>
+             <label style="display:block;font-size:0.78rem;margin-bottom:4px;">${isAr ? 'من تاريخ:' : 'From:'}</label>
+             <input type="date" class="aw-input" value="${f.fromDate}" onchange="AWADENO.turnoverFilters.fromDate=this.value; renderApp();" />
+           </div>
+           <div>
+             <label style="display:block;font-size:0.78rem;margin-bottom:4px;">${isAr ? 'إلى تاريخ:' : 'To:'}</label>
+             <input type="date" class="aw-input" value="${f.toDate}" onchange="AWADENO.turnoverFilters.toDate=this.value; renderApp();" />
+           </div>
+           <div>
+             <label style="display:block;font-size:0.78rem;margin-bottom:4px;">${isAr ? 'المخزن:' : 'Warehouse:'}</label>
+             <select class="aw-input" onchange="AWADENO.turnoverFilters.warehouseId=this.value; renderApp();">
+               <option value="ALL" ${f.warehouseId === 'ALL' ? 'selected' : ''}>${isAr ? 'جميع المخازن' : 'All Warehouses'}</option>
+               ${AWADENO.warehouses.map((w) => `<option value="${w.id}" ${f.warehouseId === w.id ? 'selected' : ''}>${escHtml(w.code)} — ${escHtml(w.name)}</option>`).join('')}
+             </select>
+           </div>
+           <div>
+             <label style="display:block;font-size:0.78rem;margin-bottom:4px;">${isAr ? 'عدد الأصناف المعروضة:' : 'Top N:'}</label>
+             <select class="aw-input" onchange="AWADENO.turnoverFilters.limit=Number(this.value); renderApp();">
+               ${[5, 10, 20, 50].map((n) => `<option value="${n}" ${Number(f.limit) === n ? 'selected' : ''}>${n}</option>`).join('')}
+             </select>
+           </div>
+         </div>
+
+         <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:14px;">
+           <div style="border:1px solid var(--border);border-radius:10px;padding:12px;overflow-x:auto;">
+             <h4 style="margin:0 0 10px 0;color:#10b981;">🚀 ${isAr ? 'الأصناف الأكثر حركة ومعدل دوران' : 'Highest Turnover (Fastest Moving)'}</h4>
+             <table class="aw-table">
+               <thead><tr><th>${isAr ? 'الصنف' : 'Item'}</th><th>${isAr ? 'المنصرف' : 'Issued'}</th><th>${isAr ? 'الرصيد' : 'Stock'}</th><th>${isAr ? 'معدل الدوران' : 'Turnover'}</th></tr></thead>
+               <tbody>
+                 ${topFast.length === 0 ? `<tr><td colspan="4" style="text-align:center;opacity:0.7;">—</td></tr>` :
+                   topFast.map((r) => `
+                     <tr>
+                       <td><strong>${escHtml(r.item.code)}</strong> - ${escHtml(r.item.name)}</td>
+                       <td>${fmtNum(r.outQty, 2)}</td>
+                       <td>${fmtNum(r.stockQty, 2)}</td>
+                       <td style="color:#10b981;font-weight:800;">${r.turnoverRate}x</td>
+                     </tr>
+                   `).join('')
+                 }
+               </tbody>
+             </table>
+           </div>
+
+           <div style="border:1px solid var(--border);border-radius:10px;padding:12px;overflow-x:auto;">
+             <h4 style="margin:0 0 10px 0;color:#f59e0b;">🐢 ${isAr ? 'الأصناف الأقل حركة ومعدل دوران' : 'Lowest Turnover (Slowest Moving)'}</h4>
+             <table class="aw-table">
+               <thead><tr><th>${isAr ? 'الصنف' : 'Item'}</th><th>${isAr ? 'المنصرف' : 'Issued'}</th><th>${isAr ? 'الرصيد' : 'Stock'}</th><th>${isAr ? 'معدل الدوران' : 'Turnover'}</th></tr></thead>
+               <tbody>
+                 ${topSlow.length === 0 ? `<tr><td colspan="4" style="text-align:center;opacity:0.7;">—</td></tr>` :
+                   topSlow.map((r) => `
+                     <tr>
+                       <td><strong>${escHtml(r.item.code)}</strong> - ${escHtml(r.item.name)}</td>
+                       <td>${fmtNum(r.outQty, 2)}</td>
+                       <td>${fmtNum(r.stockQty, 2)}</td>
+                       <td style="color:#f59e0b;font-weight:800;">${r.turnoverRate}x</td>
+                     </tr>
+                   `).join('')
+                 }
+               </tbody>
+             </table>
+           </div>
+         </div>
+       </div>
+     `;
+   }
+
+   function renderComprehensiveStockLedgerView() {
+     const isAr = AWADENO.lang === 'ar';
+     const f = AWADENO.stockLedgerFilters;
+     const ledger = computeComprehensiveStockLedger(f);
+     const isDetailed = f.mode === 'DETAILED';
+     const { itemSummary } = computeStockSnapshot();
+
+     return `
+       <div class="aw-card" style="padding:18px;">
+         <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:12px;">
+           <div>
+             <h3 style="margin:0 0 4px 0;">📦 ${isAr ? 'تقرير المخازن الشامل بجميع الحركات وتفاصيل البيان' : 'Comprehensive Warehouse Movements & Statement Report'}</h3>
+             <p style="margin:0;opacity:0.75;font-size:0.82rem;">${isAr ? 'عرض تفصيلي أو مختصر لكافة الحركات المخزنية والتجارية مع تخصيص الفترة وتفاصيل البيان' : 'Detailed or summary view of all stock transactions with full statement details'}</p>
+           </div>
+           <div style="display:flex;gap:6px;flex-wrap:wrap;">
+             <button type="button" class="aw-btn-sm ${isDetailed ? 'aw-btn-primary' : ''}" onclick="AWADENO.stockLedgerFilters.mode='DETAILED'; renderApp();">📋 ${isAr ? 'مخزني تفصيلي' : 'Detailed'}</button>
+             <button type="button" class="aw-btn-sm ${!isDetailed ? 'aw-btn-primary' : ''}" onclick="AWADENO.stockLedgerFilters.mode='SUMMARY'; renderApp();">📑 ${isAr ? 'مخزني مختصر' : 'Summary'}</button>
+             <button type="button" class="aw-btn aw-btn-outline" onclick="exportComprehensiveStockExcel()">📥 Excel</button>
+           </div>
+         </div>
+
+         <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(155px,1fr));gap:10px;margin-bottom:14px;padding:12px;border-radius:10px;background:var(--bg-kpi);">
+           <div>
+             <label style="display:block;font-size:0.78rem;margin-bottom:4px;">${isAr ? 'من تاريخ:' : 'From:'}</label>
+             <input type="date" class="aw-input" value="${f.fromDate}" onchange="AWADENO.stockLedgerFilters.fromDate=this.value; renderApp();" />
+           </div>
+           <div>
+             <label style="display:block;font-size:0.78rem;margin-bottom:4px;">${isAr ? 'إلى تاريخ:' : 'To:'}</label>
+             <input type="date" class="aw-input" value="${f.toDate}" onchange="AWADENO.stockLedgerFilters.toDate=this.value; renderApp();" />
+           </div>
+           <div>
+             <label style="display:block;font-size:0.78rem;margin-bottom:4px;">${isAr ? 'المخزن:' : 'Warehouse:'}</label>
+             <select class="aw-input" onchange="AWADENO.stockLedgerFilters.warehouseId=this.value; renderApp();">
+               <option value="ALL" ${f.warehouseId === 'ALL' ? 'selected' : ''}>${isAr ? 'جميع المخازن' : 'All Warehouses'}</option>
+               ${AWADENO.warehouses.map((w) => `<option value="${w.id}" ${f.warehouseId === w.id ? 'selected' : ''}>${escHtml(w.code)} — ${escHtml(w.name)}</option>`).join('')}
+             </select>
+           </div>
+           <div>
+             <label style="display:block;font-size:0.78rem;margin-bottom:4px;">${isAr ? 'الصنف:' : 'Item:'}</label>
+             <select class="aw-input" onchange="AWADENO.stockLedgerFilters.itemId=this.value; renderApp();">
+               <option value="ALL" ${f.itemId === 'ALL' ? 'selected' : ''}>${isAr ? 'جميع الأصناف' : 'All Items'}</option>
+               ${AWADENO.items.map((it) => `<option value="${it.id}" ${f.itemId === it.id ? 'selected' : ''}>${escHtml(it.code)} — ${escHtml(it.name)}</option>`).join('')}
+             </select>
+           </div>
+           <div>
+             <label style="display:block;font-size:0.78rem;margin-bottom:4px;">${isAr ? 'نوع الحركة:' : 'Movement Type:'}</label>
+             <select class="aw-input" onchange="AWADENO.stockLedgerFilters.docType=this.value; renderApp();">
+               <option value="ALL" ${f.docType === 'ALL' ? 'selected' : ''}>${isAr ? 'جميع الحركات' : 'All Movements'}</option>
+               ${Object.entries(DOC_TYPES).map(([k, v]) => `<option value="${k}" ${f.docType === k ? 'selected' : ''}>${isAr ? v.ar : v.en}</option>`).join('')}
+             </select>
+           </div>
+         </div>
+
+         <div class="aw-kpi-grid" style="margin-bottom:14px;">
+           <div class="aw-kpi-card"><div class="aw-kpi-label">${isAr ? 'عدد الحركات' : 'Transactions'}</div><div class="aw-kpi-val">${ledger.rows.length}</div></div>
+           <div class="aw-kpi-card"><div class="aw-kpi-label">${isAr ? 'إجمالي الوارد (كمية / قيمة)' : 'Total In'}</div><div class="aw-kpi-val" style="color:#10b981;">+${fmtNum(ledger.totalInQty, 2)} (${fmtNum(ledger.totalInVal)})</div></div>
+           <div class="aw-kpi-card"><div class="aw-kpi-label">${isAr ? 'إجمالي المنصرف (كمية / قيمة)' : 'Total Out'}</div><div class="aw-kpi-val" style="color:#ef4444;">-${fmtNum(ledger.totalOutQty, 2)} (${fmtNum(ledger.totalOutVal)})</div></div>
+         </div>
+
+         ${isDetailed ? `
+           <div style="overflow-x:auto;">
+             <table class="aw-table">
+               <thead>
+                 <tr>
+                   <th>${isAr ? 'التاريخ' : 'Date'}</th>
+                   <th>${isAr ? 'رقم المستند' : 'Doc #'}</th>
+                   <th>${isAr ? 'نوع الحركة' : 'Type'}</th>
+                   <th>${isAr ? 'المخزن' : 'Warehouse'}</th>
+                   <th>${isAr ? 'الصنف' : 'Item'}</th>
+                   <th>${isAr ? 'الكمية' : 'Qty'}</th>
+                   <th>${isAr ? 'السعر' : 'Price'}</th>
+                   <th>${isAr ? 'الإجمالي' : 'Total'}</th>
+                   <th>${isAr ? 'تفاصيل بيان الحركة' : 'Movement Statement Details'}</th>
+                 </tr>
+               </thead>
+               <tbody>
+                 ${ledger.rows.length === 0 ? `<tr><td colspan="9" style="text-align:center;opacity:0.7;">—</td></tr>` :
+                   ledger.rows.map((r) => `
+                     <tr>
+                       <td>${escHtml(r.date)}</td>
+                       <td><strong>${escHtml(r.docNo)}</strong></td>
+                       <td>${escHtml(r.docLabel)}</td>
+                       <td>${escHtml(r.warehouseName)}</td>
+                       <td>${escHtml(r.itemName)}</td>
+                       <td style="font-weight:700;color:${r.effect > 0 ? '#10b981' : (r.effect < 0 ? '#ef4444' : 'inherit')};">${r.effect > 0 ? '+' : (r.effect < 0 ? '-' : '')}${fmtNum(r.qty, 2)}</td>
+                       <td>${fmtNum(r.unitPrice)}</td>
+                       <td style="font-weight:700;">${fmtNum(r.totalValue)}</td>
+                       <td style="white-space:normal;min-width:220px;">${escHtml(r.statementDetail)}</td>
+                     </tr>
+                   `).join('')
+                 }
+               </tbody>
+             </table>
+           </div>
+         ` : `
+           <div style="overflow-x:auto;">
+             <h4 style="margin:0 0 8px 0;">📑 ${isAr ? 'ملخص الأرصدة والتقييم المخزني المختصر' : 'Summary Stock Valuation'}</h4>
+             <table class="aw-table">
+               <thead><tr><th>${isAr ? 'الكود' : 'Code'}</th><th>${isAr ? 'الصنف' : 'Item'}</th><th>${isAr ? 'الرصيد الحالي' : 'Current Qty'}</th><th>${isAr ? 'متوسط التكلفة' : 'Avg Cost'}</th><th>${isAr ? 'إجمالي القيمة' : 'Total Value'}</th></tr></thead>
+               <tbody>
+                 ${AWADENO.items.map((it) => {
+                   const s = itemSummary[it.id] || { qty: 0, avgCost: 0, totalCost: 0 };
+                   return `<tr><td><strong>${escHtml(it.code)}</strong></td><td>${escHtml(it.name)}</td><td>${fmtNum(s.qty, 2)}</td><td>${fmtNum(s.avgCost, 4)}</td><td style="font-weight:800;">${fmtNum(s.totalCost)} EGP</td></tr>`;
+                 }).join('')}
+               </tbody>
+             </table>
+           </div>
+         `}
+       </div>
+     `;
+   }
+
+   function renderUnifiedReportsHub() {
+     const isAr = AWADENO.lang === 'ar';
+     const sub = AWADENO.subTabs.reports || 'hub';
+     const isFinDet = AWADENO.financialReportMode === 'DETAILED';
+     const isStkDet = AWADENO.stockLedgerFilters.mode === 'DETAILED';
+
+     return `
+       <div class="aw-card" style="padding:18px;margin-bottom:14px;">
+         <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:12px;">
+           <h2 style="margin:0;">📈 ${isAr ? 'مركز التقارير المالية والمخزنية الشامل' : 'Comprehensive Financial & Inventory Reports Center'}</h2>
+           <div style="display:flex;gap:6px;flex-wrap:wrap;">
+             <button type="button" class="aw-btn-sm ${isFinDet ? 'aw-btn-primary' : ''}" onclick="AWADENO.financialReportMode='DETAILED'; AWADENO.incomeFilters.detailLevel='DETAILED'; renderApp();">📊 ${isAr ? 'مالي تفصيلي' : 'Financial Detailed'}</button>
+             <button type="button" class="aw-btn-sm ${!isFinDet ? 'aw-btn-primary' : ''}" onclick="AWADENO.financialReportMode='SUMMARY'; AWADENO.incomeFilters.detailLevel='SUMMARY'; renderApp();">📑 ${isAr ? 'مالي مختصر' : 'Financial Summary'}</button>
+             <button type="button" class="aw-btn-sm ${isStkDet ? 'aw-btn-primary' : ''}" onclick="AWADENO.stockLedgerFilters.mode='DETAILED'; renderApp();">📦 ${isAr ? 'مخزني تفصيلي' : 'Stock Detailed'}</button>
+             <button type="button" class="aw-btn-sm ${!isStkDet ? 'aw-btn-primary' : ''}" onclick="AWADENO.stockLedgerFilters.mode='SUMMARY'; renderApp();">🗂️ ${isAr ? 'مخزني مختصر' : 'Stock Summary'}</button>
+           </div>
+         </div>
+
+         <div style="display:flex;gap:8px;flex-wrap:wrap;">
+           <button type="button" class="aw-btn ${sub === 'hub' ? 'aw-btn-primary' : 'aw-btn-outline'}" onclick="switchSubTab('reports','hub')">🏠 ${isAr ? 'نظرة عامة' : 'Overview'}</button>
+           <button type="button" class="aw-btn ${sub === 'item_card' ? 'aw-btn-primary' : 'aw-btn-outline'}" onclick="switchSubTab('reports','item_card')">📋 ${isAr ? 'تقرير حركة صنف' : 'Item Movement'}</button>
+           <button type="button" class="aw-btn ${sub === 'stagnant' ? 'aw-btn-primary' : 'aw-btn-outline'}" onclick="switchSubTab('reports','stagnant')">🧊 ${isAr ? 'رواكد الأصناف' : 'Stagnant Stock'}</button>
+           <button type="button" class="aw-btn ${sub === 'turnover' ? 'aw-btn-primary' : 'aw-btn-outline'}" onclick="switchSubTab('reports','turnover')">🔄 ${isAr ? 'معدل دوران الأصناف' : 'Turnover Rate'}</button>
+           <button type="button" class="aw-btn ${sub === 'stock_ledger' ? 'aw-btn-primary' : 'aw-btn-outline'}" onclick="switchSubTab('reports','stock_ledger')">📦 ${isAr ? 'تقرير المخازن الشامل' : 'Full Stock Ledger'}</button>
+           <button type="button" class="aw-btn ${sub === 'income' ? 'aw-btn-primary' : 'aw-btn-outline'}" onclick="switchSubTab('reports','income')">📊 ${isAr ? 'قائمة الدخل (بفترة/تاريخ)' : 'Income Statement'}</button>
+           <button type="button" class="aw-btn ${sub === 'balance' ? 'aw-btn-primary' : 'aw-btn-outline'}" onclick="switchSubTab('reports','balance')">🏛️ ${isAr ? 'المركز المالي' : 'Balance Sheet'}</button>
+           <button type="button" class="aw-btn ${sub === 'cashflow' ? 'aw-btn-primary' : 'aw-btn-outline'}" onclick="switchSubTab('reports','cashflow')">💸 ${isAr ? 'التدفقات النقدية' : 'Cash Flows'}</button>
+         </div>
+       </div>
+
+       ${sub === 'item_card' ? renderItemCardReportView() : ''}
+       ${sub === 'stagnant' ? renderStagnantItemsReportView() : ''}
+       ${sub === 'turnover' ? renderTurnoverReportView() : ''}
+       ${sub === 'stock_ledger' ? renderComprehensiveStockLedgerView() : ''}
+       ${sub === 'income' ? renderIncomeStatementView() : ''}
+       ${sub === 'balance' ? renderBalanceSheetView() : ''}
+       ${sub === 'cashflow' ? renderCashFlowStatementView() : ''}
+       ${sub === 'hub' ? `
+         ${renderIncomeStatementView()}
+         <div style="margin-top:14px;">${renderComprehensiveStockLedgerView()}</div>
+       ` : ''}
      `;
    }
    
@@ -2185,13 +3326,59 @@
    };
    
    window.exportIncomeStatementExcel = function () {
-     const pnl = computeIncomeStatement();
-     window.exportToExcelSheet('Income_Statement', 'Income', ['Item', 'Amount'], [
+     const pnl = computeIncomeStatement(AWADENO.incomeFilters);
+     const rows = [
        ['Net Sales', pnl.netSales],
-       ['COGS', pnl.cogs],
+       ['COGS', -pnl.cogs],
        ['Gross Profit', pnl.grossProfit],
+       ['Other Revenues', pnl.otherRevenues],
+       ['Operating Expenses', -pnl.operatingExpenses],
        ['Net Profit', pnl.netProfit]
-     ]);
+     ];
+     window.exportToExcelSheet('Income_Statement', 'Income', ['Item', 'Amount'], rows);
+   };
+
+   window.exportItemCardExcel = function () {
+     const card = computeItemMovementCard(AWADENO.itemCardFilters);
+     if (!card) return;
+     window.exportToExcelSheet(
+       `Item_Card_${card.item.code}`,
+       'ItemCard',
+       ['Date', 'Doc #', 'Type', 'Warehouse', 'Partner / Notes', 'In (+)', 'Out (-)', 'Running Qty', 'Balance Value'],
+       card.rows.map((r) => [r.date, r.docNo, r.docLabel, r.warehouseName, `${r.partnerName} ${r.notes || ''}`.trim(), r.qtyIn, r.qtyOut, r.runningQty, r.runningValue])
+     );
+   };
+
+   window.exportStagnantExcel = function () {
+     const f = AWADENO.stagnantFilters;
+     const { stagnantItems } = computeStagnantAndTurnoverReport({ daysThreshold: f.days, warehouseId: f.warehouseId });
+     window.exportToExcelSheet(
+       'Stagnant_Items',
+       'StagnantStock',
+       ['Code', 'Item', 'Stock Qty', 'Avg Cost', 'Frozen Value', 'Last Out Date', 'Idle Days'],
+       stagnantItems.map((s) => [s.item.code, s.item.name, s.stockQty, s.avgCost, s.stockValue, s.lastOutDate, s.idleDays])
+     );
+   };
+
+   window.exportTurnoverExcel = function () {
+     const f = AWADENO.turnoverFilters;
+     const { fastestItems } = computeStagnantAndTurnoverReport({ warehouseId: f.warehouseId, fromDate: f.fromDate, toDate: f.toDate });
+     window.exportToExcelSheet(
+       'Inventory_Turnover',
+       'Turnover',
+       ['Code', 'Item', 'Issued Qty', 'Current Stock', 'Turnover Rate', 'Days of Supply'],
+       fastestItems.map((r) => [r.item.code, r.item.name, r.outQty, r.stockQty, r.turnoverRate, r.daysOfSupply])
+     );
+   };
+
+   window.exportComprehensiveStockExcel = function () {
+     const ledger = computeComprehensiveStockLedger(AWADENO.stockLedgerFilters);
+     window.exportToExcelSheet(
+       'Comprehensive_Stock_Ledger',
+       'StockLedger',
+       ['Date', 'Doc #', 'Type', 'Warehouse', 'Item', 'Qty', 'Unit Price', 'Total Value', 'Statement Details'],
+       ledger.rows.map((r) => [r.date, r.docNo, r.docLabel, r.warehouseName, r.itemName, r.qty, r.unitPrice, r.totalValue, r.statementDetail])
+     );
    };
    
    window.downloadJsonBackup = function () {
@@ -2220,31 +3407,31 @@
      ADMIN: {
        label_ar: 'مدير النظام (صلاحيات كاملة)',
        label_en: 'System Admin (Full Control)',
-       modules: ['dashboard', 'accounts', 'treasury', 'sales', 'purchases', 'inventory', 'partners', 'tax', 'reports', 'settings', 'permissions'],
+       modules: ['dashboard', 'ai_copilot', 'accounts', 'treasury', 'sales', 'purchases', 'inventory', 'partners', 'tax', 'reports', 'settings', 'permissions'],
        actions: { create: true, edit: true, delete: true, sync: true, export: true }
      },
      ACCOUNTANT: {
        label_ar: 'محاسب عام / رئيس حسابات',
        label_en: 'General / Chief Accountant',
-       modules: ['dashboard', 'accounts', 'treasury', 'sales', 'purchases', 'inventory', 'partners', 'tax', 'reports'],
+       modules: ['dashboard', 'ai_copilot', 'accounts', 'treasury', 'sales', 'purchases', 'inventory', 'partners', 'tax', 'reports'],
        actions: { create: true, edit: true, delete: false, sync: true, export: true }
      },
      TREASURY: {
        label_ar: 'مسؤول خزينة وبنوك',
        label_en: 'Treasury & Cash Officer',
-       modules: ['dashboard', 'treasury', 'accounts', 'reports'],
+       modules: ['dashboard', 'ai_copilot', 'treasury', 'accounts', 'reports'],
        actions: { create: true, edit: true, delete: false, sync: false, export: true }
      },
      COMMERCIAL: {
        label_ar: 'مسؤول مبيعات ومشتريات ومخازن',
        label_en: 'Sales, Purchases & Stock Officer',
-       modules: ['dashboard', 'sales', 'purchases', 'inventory', 'partners', 'reports'],
+       modules: ['dashboard', 'ai_copilot', 'sales', 'purchases', 'inventory', 'partners', 'reports'],
        actions: { create: true, edit: true, delete: false, sync: false, export: true }
      },
      VIEWER: {
        label_ar: 'مراجع / عرض فقط',
        label_en: 'Viewer (Read-Only)',
-       modules: ['dashboard', 'accounts', 'treasury', 'sales', 'purchases', 'inventory', 'partners', 'tax', 'reports'],
+       modules: ['dashboard', 'ai_copilot', 'accounts', 'treasury', 'sales', 'purchases', 'inventory', 'partners', 'tax', 'reports'],
        actions: { create: false, edit: false, delete: false, sync: false, export: true }
      }
    };
@@ -2663,6 +3850,7 @@
    
      let contentHtml = '';
      switch (AWADENO.currentTab) {
+       case 'ai_copilot': contentHtml = renderAiCopilotView(); break;
        case 'treasury': contentHtml = renderTreasuryView(); break;
        case 'accounts': contentHtml = renderGeneralLedgerModule(); break;
        case 'sales': contentHtml = renderCommercialDomainView('SALES'); break;
@@ -2743,3 +3931,4 @@
    
    export { AWADENO, renderApp, computeAccountStatement, computeStatementOfCashFlows, computeIncomeStatement, computeBalanceSheet };
    
+Analyzing
