@@ -1624,7 +1624,7 @@ ${insights.map((ins) => `${ins.icon} **${ins.title}:** ${ins.detail}`).join('\n'
          <div style="display:flex;gap:8px;">
            <input id="ai-chat-input" class="aw-input" placeholder="${isAr ? 'اكتب سؤالك هنا (مثال: كم صافي الربح؟ أو ما هي الرواكد؟)...' : 'Ask a question...'}" onkeydown="if(event.key==='Enter'){event.preventDefault(); askAwadenoAi();}" />
            <button type="button" class="aw-btn aw-btn-primary" onclick="askAwadenoAi()">🚀 ${isAr ? 'تحليل' : 'Ask'}</button>
-           ${AWADENO.aiMessages.length ? `<button type="button" class="aw-btn aw-btn-outline" onclick="AWADENO.aiMessages=[]; renderApp();">🗑️</button>` : ''}
+           ${AWADENO.aiMessages.length ? `<button type="button" class="aw-btn aw-btn-outline" data-aw-clear-ai="1">🗑️</button>` : ''}
          </div>
        </div>
      `;
@@ -1903,7 +1903,7 @@ ${insights.map((ins) => `${ins.icon} **${ins.title}:** ${ins.detail}`).join('\n'
          <div style="margin-top:14px;display:flex;gap:8px;flex-wrap:wrap;">
            <button type="button" class="aw-btn aw-btn-success" onclick="switchMainTab('treasury'); openCashVoucherModal('CASH_RECEIPT');">➕ ${isAr ? 'سند استلام نقدية' : 'Cash Receipt'}</button>
            <button type="button" class="aw-btn aw-btn-danger" onclick="switchMainTab('treasury'); openCashVoucherModal('CASH_PAYMENT');">➖ ${isAr ? 'سند صرف نقدية' : 'Cash Payment'}</button>
-           <button type="button" class="aw-btn aw-btn-primary" onclick="AWADENO.currentTab='accounts'; AWADENO.subTabs.accounts='income_stmt'; renderApp();">📊 ${isAr ? 'قائمة الدخل' : 'Income Statement'}</button>
+           <button type="button" class="aw-btn aw-btn-primary" data-aw-nav-target="accounts:income_stmt">📊 ${isAr ? 'قائمة الدخل' : 'Income Statement'}</button>
            <button type="button" class="aw-btn aw-btn-outline" onclick="AWADENO.currentTab='reports'; AWADENO.subTabs.reports='item_card'; renderApp();">📋 ${isAr ? 'حركة صنف' : 'Item Card'}</button>
            <button type="button" class="aw-btn aw-btn-outline" onclick="AWADENO.currentTab='reports'; AWADENO.subTabs.reports='stock_ledger'; renderApp();">📦 ${isAr ? 'تقرير المخازن الشامل' : 'Full Stock Ledger'}</button>
          </div>
@@ -2110,8 +2110,8 @@ ${insights.map((ins) => `${ins.icon} **${ins.title}:** ${ins.detail}`).join('\n'
              </p>
            </div>
            <div style="display:flex;gap:6px;flex-wrap:wrap;">
-             <button type="button" class="aw-btn-sm ${isDetailed ? 'aw-btn-primary' : ''}" onclick="AWADENO.incomeFilters.detailLevel='DETAILED'; renderApp();">📋 ${isAr ? 'تفصيلي' : 'Detailed'}</button>
-             <button type="button" class="aw-btn-sm ${!isDetailed ? 'aw-btn-primary' : ''}" onclick="AWADENO.incomeFilters.detailLevel='SUMMARY'; renderApp();">📑 ${isAr ? 'مختصر' : 'Summary'}</button>
+             <button type="button" class="aw-btn-sm ${isDetailed ? 'aw-btn-primary' : ''}" data-aw-inc-detail="DETAILED">📋 ${isAr ? 'تفصيلي' : 'Detailed'}</button>
+             <button type="button" class="aw-btn-sm ${!isDetailed ? 'aw-btn-primary' : ''}" data-aw-inc-detail="SUMMARY">📑 ${isAr ? 'مختصر' : 'Summary'}</button>
              <button type="button" class="aw-btn aw-btn-outline" onclick="exportIncomeStatementExcel()">📥 Excel</button>
            </div>
          </div>
@@ -2188,8 +2188,8 @@ ${insights.map((ins) => `${ins.icon} **${ins.title}:** ${ins.detail}`).join('\n'
          <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:12px;">
            <h2 style="margin:0;">🏛️ ${isAr ? 'قائمة المركز المالي' : 'Balance Sheet'}</h2>
            <div style="display:flex;gap:8px;align-items:center;">
-             <button type="button" class="aw-btn-sm ${isDetailed ? 'aw-btn-primary' : ''}" onclick="AWADENO.financialReportMode='DETAILED'; renderApp();">📋 ${isAr ? 'تفصيلي' : 'Detailed'}</button>
-             <button type="button" class="aw-btn-sm ${!isDetailed ? 'aw-btn-primary' : ''}" onclick="AWADENO.financialReportMode='SUMMARY'; renderApp();">📑 ${isAr ? 'مختصر' : 'Summary'}</button>
+             <button type="button" class="aw-btn-sm ${isDetailed ? 'aw-btn-primary' : ''}" data-aw-bs-detail="DETAILED">📋 ${isAr ? 'تفصيلي' : 'Detailed'}</button>
+             <button type="button" class="aw-btn-sm ${!isDetailed ? 'aw-btn-primary' : ''}" data-aw-bs-detail="SUMMARY">📑 ${isAr ? 'مختصر' : 'Summary'}</button>
              <span style="font-weight:700;color:${bs.isBalanced ? '#10b981' : '#ef4444'};">${bs.isBalanced ? '✅ Balanced' : '⚠️ Unbalanced'}</span>
            </div>
          </div>
@@ -2867,8 +2867,8 @@ ${insights.map((ins) => `${ins.icon} **${ins.title}:** ${ins.detail}`).join('\n'
              <p style="margin:0;opacity:0.75;font-size:0.82rem;">${isAr ? 'عرض تفصيلي أو مختصر لكافة الحركات المخزنية والتجارية مع تخصيص الفترة وتفاصيل البيان' : 'Detailed or summary view of all stock transactions with full statement details'}</p>
            </div>
            <div style="display:flex;gap:6px;flex-wrap:wrap;">
-             <button type="button" class="aw-btn-sm ${isDetailed ? 'aw-btn-primary' : ''}" onclick="AWADENO.stockLedgerFilters.mode='DETAILED'; renderApp();">📋 ${isAr ? 'مخزني تفصيلي' : 'Detailed'}</button>
-             <button type="button" class="aw-btn-sm ${!isDetailed ? 'aw-btn-primary' : ''}" onclick="AWADENO.stockLedgerFilters.mode='SUMMARY'; renderApp();">📑 ${isAr ? 'مخزني مختصر' : 'Summary'}</button>
+             <button type="button" class="aw-btn-sm ${isDetailed ? 'aw-btn-primary' : ''}" data-aw-stk-detail="DETAILED">📋 ${isAr ? 'مخزني تفصيلي' : 'Detailed'}</button>
+             <button type="button" class="aw-btn-sm ${!isDetailed ? 'aw-btn-primary' : ''}" data-aw-stk-detail="SUMMARY">📑 ${isAr ? 'مخزني مختصر' : 'Summary'}</button>
              <button type="button" class="aw-btn aw-btn-outline" onclick="exportComprehensiveStockExcel()">📥 Excel</button>
            </div>
          </div>
@@ -2976,10 +2976,10 @@ ${insights.map((ins) => `${ins.icon} **${ins.title}:** ${ins.detail}`).join('\n'
              <p style="margin:0;opacity:0.75;font-size:0.82rem;">${isAr ? 'جميع تقارير المخازن في مكان واحد منظم بدون تكرار' : 'All inventory reports organized in one place'}</p>
            </div>
            <div style="display:flex;gap:6px;flex-wrap:wrap;">
-             <button type="button" class="aw-btn-sm ${wType === 'all_stock' ? 'aw-btn-primary' : ''}" onclick="AWADENO.subTabs.warehouseReportType='all_stock'; renderApp();">📦 ${isAr ? 'تقرير المخازن الشامل' : 'Full Stock Ledger'}</button>
-             <button type="button" class="aw-btn-sm ${wType === 'item_card' ? 'aw-btn-primary' : ''}" onclick="AWADENO.subTabs.warehouseReportType='item_card'; renderApp();">📋 ${isAr ? 'كشف حركة صنف' : 'Item Card'}</button>
-             <button type="button" class="aw-btn-sm ${wType === 'stagnant' ? 'aw-btn-primary' : ''}" onclick="AWADENO.subTabs.warehouseReportType='stagnant'; renderApp();">🧊 ${isAr ? 'الرواكد' : 'Stagnant'}</button>
-             <button type="button" class="aw-btn-sm ${wType === 'turnover' ? 'aw-btn-primary' : ''}" onclick="AWADENO.subTabs.warehouseReportType='turnover'; renderApp();">🔄 ${isAr ? 'معدل الدوران' : 'Turnover'}</button>
+             <button type="button" class="aw-btn-sm ${wType === 'all_stock' ? 'aw-btn-primary' : ''}" data-aw-wh-type="all_stock">📦 ${isAr ? 'تقرير المخازن الشامل' : 'Full Stock Ledger'}</button>
+             <button type="button" class="aw-btn-sm ${wType === 'item_card' ? 'aw-btn-primary' : ''}" data-aw-wh-type="item_card">📋 ${isAr ? 'كشف حركة صنف' : 'Item Card'}</button>
+             <button type="button" class="aw-btn-sm ${wType === 'stagnant' ? 'aw-btn-primary' : ''}" data-aw-wh-type="stagnant">🧊 ${isAr ? 'الرواكد' : 'Stagnant'}</button>
+             <button type="button" class="aw-btn-sm ${wType === 'turnover' ? 'aw-btn-primary' : ''}" data-aw-wh-type="turnover">🔄 ${isAr ? 'معدل الدوران' : 'Turnover'}</button>
            </div>
          </div>
        </div>
@@ -3002,11 +3002,11 @@ ${insights.map((ins) => `${ins.icon} **${ins.title}:** ${ins.detail}`).join('\n'
              <p style="margin:0;opacity:0.75;font-size:0.82rem;">${isAr ? 'كشف حساب، ميزان المراجعة، قائمة الدخل، المركز المالي، والتدفقات النقدية' : 'Account statement, trial balance, income statement, balance sheet & cash flows'}</p>
            </div>
            <div style="display:flex;gap:6px;flex-wrap:wrap;">
-             <button type="button" class="aw-btn-sm ${fType === 'account_stmt' ? 'aw-btn-primary' : ''}" onclick="AWADENO.subTabs.financialReportType='account_stmt'; renderApp();">📑 ${isAr ? 'تقرير كشف حساب' : 'Account Statement'}</button>
-             <button type="button" class="aw-btn-sm ${fType === 'trial_balance' ? 'aw-btn-primary' : ''}" onclick="AWADENO.subTabs.financialReportType='trial_balance'; renderApp();">⚖️ ${isAr ? 'ميزان المراجعة' : 'Trial Balance'}</button>
-             <button type="button" class="aw-btn-sm ${fType === 'income' ? 'aw-btn-primary' : ''}" onclick="AWADENO.subTabs.financialReportType='income'; renderApp();">📊 ${isAr ? 'قائمة الدخل' : 'Income Statement'}</button>
-             <button type="button" class="aw-btn-sm ${fType === 'balance' ? 'aw-btn-primary' : ''}" onclick="AWADENO.subTabs.financialReportType='balance'; renderApp();">🏛️ ${isAr ? 'المركز المالي' : 'Balance Sheet'}</button>
-             <button type="button" class="aw-btn-sm ${fType === 'cashflow' ? 'aw-btn-primary' : ''}" onclick="AWADENO.subTabs.financialReportType='cashflow'; renderApp();">💸 ${isAr ? 'التدفقات النقدية' : 'Cash Flows'}</button>
+             <button type="button" class="aw-btn-sm ${fType === 'account_stmt' ? 'aw-btn-primary' : ''}" data-aw-fin-type="account_stmt">📑 ${isAr ? 'تقرير كشف حساب' : 'Account Statement'}</button>
+             <button type="button" class="aw-btn-sm ${fType === 'trial_balance' ? 'aw-btn-primary' : ''}" data-aw-fin-type="trial_balance">⚖️ ${isAr ? 'ميزان المراجعة' : 'Trial Balance'}</button>
+             <button type="button" class="aw-btn-sm ${fType === 'income' ? 'aw-btn-primary' : ''}" data-aw-fin-type="income">📊 ${isAr ? 'قائمة الدخل' : 'Income Statement'}</button>
+             <button type="button" class="aw-btn-sm ${fType === 'balance' ? 'aw-btn-primary' : ''}" data-aw-fin-type="balance">🏛️ ${isAr ? 'المركز المالي' : 'Balance Sheet'}</button>
+             <button type="button" class="aw-btn-sm ${fType === 'cashflow' ? 'aw-btn-primary' : ''}" data-aw-fin-type="cashflow">💸 ${isAr ? 'التدفقات النقدية' : 'Cash Flows'}</button>
            </div>
          </div>
        </div>
@@ -3029,10 +3029,10 @@ ${insights.map((ins) => `${ins.icon} **${ins.title}:** ${ins.detail}`).join('\n'
          <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:12px;">
            <h2 style="margin:0;">📈 ${isAr ? 'مركز التقارير الشاملة' : 'Comprehensive Reports Center'}</h2>
            <div style="display:flex;gap:6px;flex-wrap:wrap;">
-             <button type="button" class="aw-btn-sm ${isFinDet ? 'aw-btn-primary' : ''}" onclick="AWADENO.financialReportMode='DETAILED'; AWADENO.incomeFilters.detailLevel='DETAILED'; renderApp();">📊 ${isAr ? 'مالي تفصيلي' : 'Financial Detailed'}</button>
-             <button type="button" class="aw-btn-sm ${!isFinDet ? 'aw-btn-primary' : ''}" onclick="AWADENO.financialReportMode='SUMMARY'; AWADENO.incomeFilters.detailLevel='SUMMARY'; renderApp();">📑 ${isAr ? 'مالي مختصر' : 'Financial Summary'}</button>
-             <button type="button" class="aw-btn-sm ${isStkDet ? 'aw-btn-primary' : ''}" onclick="AWADENO.stockLedgerFilters.mode='DETAILED'; renderApp();">📦 ${isAr ? 'مخزني تفصيلي' : 'Stock Detailed'}</button>
-             <button type="button" class="aw-btn-sm ${!isStkDet ? 'aw-btn-primary' : ''}" onclick="AWADENO.stockLedgerFilters.mode='SUMMARY'; renderApp();">🗂️ ${isAr ? 'مخزني مختصر' : 'Stock Summary'}</button>
+             <button type="button" class="aw-btn-sm ${isFinDet ? 'aw-btn-primary' : ''}" data-aw-fin-detail="DETAILED">📊 ${isAr ? 'مالي تفصيلي' : 'Financial Detailed'}</button>
+             <button type="button" class="aw-btn-sm ${!isFinDet ? 'aw-btn-primary' : ''}" data-aw-fin-detail="SUMMARY">📑 ${isAr ? 'مالي مختصر' : 'Financial Summary'}</button>
+             <button type="button" class="aw-btn-sm ${isStkDet ? 'aw-btn-primary' : ''}" data-aw-stk-detail="DETAILED">📦 ${isAr ? 'مخزني تفصيلي' : 'Stock Detailed'}</button>
+             <button type="button" class="aw-btn-sm ${!isStkDet ? 'aw-btn-primary' : ''}" data-aw-stk-detail="SUMMARY">🗂️ ${isAr ? 'مخزني مختصر' : 'Stock Summary'}</button>
            </div>
          </div>
 
@@ -4062,12 +4062,26 @@ ${insights.map((ins) => `${ins.icon} **${ins.title}:** ${ins.detail}`).join('\n'
      }
    });
    
+   const AUTO_LOGOUT_DELAY_MS = 15 * 60 * 1000; // 15 minutes after closing/leaving the page
+   const LAST_LEFT_KEY = 'awadeno_last_left_at_v12';
+
    loadSystemUsers();
-   try { localStorage.removeItem(STORAGE_KEYS.session); } catch (_) {}
-   AWADENO.user = null;
+   loadSession();
+
+   try {
+     const lastLeftAt = Number(localStorage.getItem(LAST_LEFT_KEY) || 0);
+     if (AWADENO.user && lastLeftAt > 0 && (Date.now() - lastLeftAt) >= AUTO_LOGOUT_DELAY_MS) {
+       AWADENO.user = null;
+       localStorage.removeItem(STORAGE_KEYS.session);
+       if (supabaseClient?.auth?.signOut) {
+         supabaseClient.auth.signOut().catch(() => {});
+       }
+     }
+     localStorage.removeItem(LAST_LEFT_KEY);
+   } catch (_) {}
 
    let autoLogoutTimer = null;
-   function triggerAutoLogoutOnLeave() {
+   function triggerAutoLogoutNow() {
      if (!AWADENO.user) return;
      try {
        if (supabaseClient?.auth?.signOut) {
@@ -4076,26 +4090,45 @@ ${insights.map((ins) => `${ins.icon} **${ins.title}:** ${ins.detail}`).join('\n'
      } catch (_) {}
      AWADENO.user = null;
      AWADENO.loginError = '';
-     try { localStorage.removeItem(STORAGE_KEYS.session); } catch (_) {}
+     try {
+       localStorage.removeItem(STORAGE_KEYS.session);
+       localStorage.removeItem(LAST_LEFT_KEY);
+     } catch (_) {}
    }
 
    document.addEventListener('visibilitychange', () => {
      if (document.hidden && AWADENO.user) {
+       try { localStorage.setItem(LAST_LEFT_KEY, String(Date.now())); } catch (_) {}
        clearTimeout(autoLogoutTimer);
        autoLogoutTimer = setTimeout(() => {
          if (document.hidden && AWADENO.user) {
-           triggerAutoLogoutOnLeave();
+           triggerAutoLogoutNow();
            renderApp();
          }
-       }, 400);
+       }, AUTO_LOGOUT_DELAY_MS);
      } else if (!document.hidden) {
        clearTimeout(autoLogoutTimer);
-       if (!AWADENO.user) renderApp();
+       try {
+         const lastLeftAt = Number(localStorage.getItem(LAST_LEFT_KEY) || 0);
+         localStorage.removeItem(LAST_LEFT_KEY);
+         if (AWADENO.user && lastLeftAt > 0 && (Date.now() - lastLeftAt) >= AUTO_LOGOUT_DELAY_MS) {
+           triggerAutoLogoutNow();
+           renderApp();
+         }
+       } catch (_) {}
      }
    });
 
    window.addEventListener('pagehide', () => {
-     triggerAutoLogoutOnLeave();
+     if (AWADENO.user) {
+       try { localStorage.setItem(LAST_LEFT_KEY, String(Date.now())); } catch (_) {}
+     }
+   });
+
+   window.addEventListener('beforeunload', () => {
+     if (AWADENO.user) {
+       try { localStorage.setItem(LAST_LEFT_KEY, String(Date.now())); } catch (_) {}
+     }
    });
 
    loadLocalData();
@@ -4106,5 +4139,82 @@ ${insights.map((ins) => `${ins.icon} **${ins.title}:** ${ins.detail}`).join('\n'
      renderApp();
    }
    
+
+   window.AWADENO = AWADENO;
+   window.renderApp = renderApp;
+   window.$ = $;
+   window.extractAccountCodeFromInput = extractAccountCodeFromInput;
+
+   document.addEventListener('click', (e) => {
+     const target = e.target.closest('[data-aw-fin-type], [data-aw-wh-type], [data-aw-fin-detail], [data-aw-bs-detail], [data-aw-inc-detail], [data-aw-stk-detail], [data-aw-clear-ai], [data-aw-nav-target]');
+     if (!target) return;
+
+     e.preventDefault();
+     e.stopPropagation();
+
+     if (target.hasAttribute('data-aw-fin-type')) {
+       AWADENO.subTabs.financialReportType = target.getAttribute('data-aw-fin-type');
+       AWADENO.subTabs.reports = 'financial_reports';
+       renderApp();
+       return;
+     }
+     if (target.hasAttribute('data-aw-wh-type')) {
+       AWADENO.subTabs.warehouseReportType = target.getAttribute('data-aw-wh-type');
+       AWADENO.subTabs.reports = 'warehouse_reports';
+       renderApp();
+       return;
+     }
+     if (target.hasAttribute('data-aw-fin-detail')) {
+       const mode = target.getAttribute('data-aw-fin-detail');
+       AWADENO.financialReportMode = mode;
+       AWADENO.incomeFilters.detailLevel = mode;
+       renderApp();
+       return;
+     }
+     if (target.hasAttribute('data-aw-bs-detail')) {
+       AWADENO.financialReportMode = target.getAttribute('data-aw-bs-detail');
+       renderApp();
+       return;
+     }
+     if (target.hasAttribute('data-aw-inc-detail')) {
+       AWADENO.incomeFilters.detailLevel = target.getAttribute('data-aw-inc-detail');
+       renderApp();
+       return;
+     }
+     if (target.hasAttribute('data-aw-stk-detail')) {
+       AWADENO.stockLedgerFilters.mode = target.getAttribute('data-aw-stk-detail');
+       renderApp();
+       return;
+     }
+     if (target.hasAttribute('data-aw-clear-ai')) {
+       AWADENO.aiMessages = [];
+       renderApp();
+       return;
+     }
+     if (target.hasAttribute('data-aw-nav-target')) {
+       const spec = target.getAttribute('data-aw-nav-target');
+       if (spec === 'accounts:income_stmt') {
+         AWADENO.currentTab = 'accounts';
+         AWADENO.subTabs.accounts = 'income_stmt';
+       } else if (spec === 'reports:item_card') {
+         AWADENO.currentTab = 'reports';
+         AWADENO.subTabs.reports = 'warehouse_reports';
+         AWADENO.subTabs.warehouseReportType = 'item_card';
+       } else if (spec === 'reports:stagnant') {
+         AWADENO.currentTab = 'reports';
+         AWADENO.subTabs.reports = 'warehouse_reports';
+         AWADENO.subTabs.warehouseReportType = 'stagnant';
+       } else if (spec === 'reports:stock_ledger') {
+         AWADENO.currentTab = 'reports';
+         AWADENO.subTabs.reports = 'warehouse_reports';
+         AWADENO.subTabs.warehouseReportType = 'all_stock';
+       } else if (spec === 'reports:turnover') {
+         AWADENO.currentTab = 'reports';
+         AWADENO.subTabs.reports = 'warehouse_reports';
+         AWADENO.subTabs.warehouseReportType = 'turnover';
+       }
+       renderApp();
+     }
+   }, true);
+
    export { AWADENO, renderApp, computeAccountStatement, computeStatementOfCashFlows, computeIncomeStatement, computeBalanceSheet };
-   
