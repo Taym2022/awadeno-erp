@@ -1,20 +1,21 @@
 
-/* =========================================================
-   AWADENO ERP - COMPLETE INTEGRATED MODULE BUNDLE (v12 - STRICT AUTH + AUDIT)
-   =========================================================
-   ✔ Strict Password & Email Verification via Supabase Auth
-   ✔ Bilingual Support (Arabic RTL & English LTR)
-   ✔ Sky Light Theme (نهاري لون سماوي) & Deep Blue Dark Theme (ليلي أزرق غامق)
-   ✔ Warehouses Coding & Management inside Inventory (تكويد المخازن)
-   ✔ Full Document Cycles (No Duplication):
-     - Inventory Cycle & Stock Vouchers (IN, OUT, DEPT_RETURN)
-     - Purchases Cycle (PURCHASE_REQ, PURCHASE_ORDER, PURCHASE, PURCHASE_RETURN)
-     - Sales Cycle (QUOTATION, SALES_ORDER, SALE, SALES_RETURN)
-     - Unified Cash Receipt & Cash Payment Vouchers linked directly to GL Accounts
-   ✔ Fast Searchable GL Account Selector (بحث سريع باسم الحساب أو الكود via <datalist>)
-   ✔ Manual & Automatic IFRS Journal Entries + Full Edit & Delete on Records
-   ✔ Roles & Permissions (RBAC) + Role-Change Audit Log + Excel Export + Supabase Sync
-   ========================================================= */
+app
+// =========================================================
+// AWADENO ERP - COMPLETE INTEGRATED MODULE BUNDLE (v12 - STRICT AUTH + AUDIT)
+// =========================================================
+// ✔ Strict Password & Email Verification via Supabase Auth
+// ✔ Bilingual Support (Arabic RTL & English LTR)
+// ✔ Sky Light Theme (نهاري لون سماوي) & Deep Blue Dark Theme (ليلي أزرق غامق)
+// ✔ Warehouses Coding & Management inside Inventory (تكويد المخازن)
+// ✔ Full Document Cycles (No Duplication):
+// - Inventory Cycle & Stock Vouchers (IN, OUT, DEPT_RETURN)
+// - Purchases Cycle (PURCHASE_REQ, PURCHASE_ORDER, PURCHASE, PURCHASE_RETURN)
+// - Sales Cycle (QUOTATION, SALES_ORDER, SALE, SALES_RETURN)
+// - Unified Cash Receipt & Cash Payment Vouchers linked directly to GL Accounts
+// ✔ Fast Searchable GL Account Selector (بحث سريع باسم الحساب أو الكود via <datalist>)
+// ✔ Manual & Automatic IFRS Journal Entries + Full Edit & Delete on Records
+// ✔ Roles & Permissions (RBAC) + Role-Change Audit Log + Excel Export + Supabase Sync
+// =========================================================
 
    'use strict';
 
@@ -36,33 +37,17 @@
      transactions: 'awadeno_transactions_v9',
      session: 'awadeno_session_v9',
      users: 'awadeno_users_v10',
-     audit: 'awadeno_role_audit_v11'
+     audit: 'awadeno_role_audit_v11',
+     manufacturing: 'awadeno_manufacturing_v12',
+     sectors: 'awadeno_multi_sectors_v13'
    };
    
    const DEFAULT_COA = [
-     { code: '1101', name_ar: 'الخزينة الرئيسية', name_en: 'Main Cash Treasury', category: 'ASSET', sub_category: 'CURRENT_ASSET', cash_flow_type: 'CASH', normal_balance: 'DEBIT', opening_balance: 0, is_cash_bank: true },
-     { code: '1102', name_ar: 'البنك الأهلي / الحساب الجاري', name_en: 'Bank Current Account', category: 'ASSET', sub_category: 'CURRENT_ASSET', cash_flow_type: 'CASH', normal_balance: 'DEBIT', opening_balance: 0, is_cash_bank: true },
-     { code: '1103', name_ar: 'العملاء (المدينون)', name_en: 'Accounts Receivable', category: 'ASSET', sub_category: 'CURRENT_ASSET', cash_flow_type: 'OPERATING', normal_balance: 'DEBIT', opening_balance: 0, is_cash_bank: false },
-     { code: '1104', name_ar: 'المخزون السلعي (IAS 2)', name_en: 'Inventory', category: 'ASSET', sub_category: 'CURRENT_ASSET', cash_flow_type: 'OPERATING', normal_balance: 'DEBIT', opening_balance: 0, is_cash_bank: false },
-     { code: '1105', name_ar: 'ضريبة القيمة المضافة - مدخلات', name_en: 'VAT Input', category: 'ASSET', sub_category: 'CURRENT_ASSET', cash_flow_type: 'OPERATING', normal_balance: 'DEBIT', opening_balance: 0, is_cash_bank: false },
-     { code: '1106', name_ar: 'عهد وسلف الموظفين', name_en: 'Employee Advances & Petty Cash', category: 'ASSET', sub_category: 'CURRENT_ASSET', cash_flow_type: 'OPERATING', normal_balance: 'DEBIT', opening_balance: 0, is_cash_bank: false },
-     { code: '1201', name_ar: 'الأصول الثابتة (آلات ومعدات وأثاث)', name_en: 'Property, Plant & Equipment', category: 'ASSET', sub_category: 'NON_CURRENT_ASSET', cash_flow_type: 'INVESTING', normal_balance: 'DEBIT', opening_balance: 0, is_cash_bank: false },
-     { code: '1202', name_ar: 'استثمارات مالية طويلة الأجل', name_en: 'Long-Term Investments', category: 'ASSET', sub_category: 'NON_CURRENT_ASSET', cash_flow_type: 'INVESTING', normal_balance: 'DEBIT', opening_balance: 0, is_cash_bank: false },
-     { code: '2101', name_ar: 'الموردون (الدائنون)', name_en: 'Accounts Payable', category: 'LIABILITY', sub_category: 'CURRENT_LIABILITY', cash_flow_type: 'OPERATING', normal_balance: 'CREDIT', opening_balance: 0, is_cash_bank: false },
-     { code: '2102', name_ar: 'ضريبة القيمة المضافة - مخرجات', name_en: 'VAT Output', category: 'LIABILITY', sub_category: 'CURRENT_LIABILITY', cash_flow_type: 'OPERATING', normal_balance: 'CREDIT', opening_balance: 0, is_cash_bank: false },
-     { code: '2103', name_ar: 'ضريبة الأرباح التجارية والصناعية (تحت التسوية)', name_en: 'Commercial Profit Tax Payable', category: 'LIABILITY', sub_category: 'CURRENT_LIABILITY', cash_flow_type: 'OPERATING', normal_balance: 'CREDIT', opening_balance: 0, is_cash_bank: false },
-     { code: '2201', name_ar: 'قروض وتسهيلات بنكية', name_en: 'Bank Loans & Credit Facilities', category: 'LIABILITY', sub_category: 'NON_CURRENT_LIABILITY', cash_flow_type: 'FINANCING', normal_balance: 'CREDIT', opening_balance: 0, is_cash_bank: false },
-     { code: '3101', name_ar: 'رأس المال المدفوع', name_en: 'Paid-in Capital', category: 'EQUITY', sub_category: 'EQUITY', cash_flow_type: 'FINANCING', normal_balance: 'CREDIT', opening_balance: 0, is_cash_bank: false },
-     { code: '3102', name_ar: 'جاري الشركاء / توزيعات الأرباح', name_en: 'Shareholders Current / Dividends', category: 'EQUITY', sub_category: 'EQUITY', cash_flow_type: 'FINANCING', normal_balance: 'CREDIT', opening_balance: 0, is_cash_bank: false },
-     { code: '3103', name_ar: 'الأرباح المحتجزة (المرحلة)', name_en: 'Retained Earnings', category: 'EQUITY', sub_category: 'EQUITY', cash_flow_type: 'OPERATING', normal_balance: 'CREDIT', opening_balance: 0, is_cash_bank: false },
-     { code: '4101', name_ar: 'إيرادات المبيعات', name_en: 'Sales Revenue', category: 'REVENUE', sub_category: 'OPERATING_REV', cash_flow_type: 'OPERATING', normal_balance: 'CREDIT', opening_balance: 0, is_cash_bank: false },
-     { code: '4102', name_ar: 'مردودات المبيعات', name_en: 'Sales Returns', category: 'REVENUE', sub_category: 'OPERATING_REV', cash_flow_type: 'OPERATING', normal_balance: 'DEBIT', opening_balance: 0, is_cash_bank: false },
-     { code: '4103', name_ar: 'خصم مكتسب', name_en: 'Purchase Discounts Earned', category: 'REVENUE', sub_category: 'OTHER_REV', cash_flow_type: 'OPERATING', normal_balance: 'CREDIT', opening_balance: 0, is_cash_bank: false },
-     { code: '4104', name_ar: 'إيرادات أخرى متنوعة', name_en: 'Other Miscellaneous Income', category: 'REVENUE', sub_category: 'OTHER_REV', cash_flow_type: 'OPERATING', normal_balance: 'CREDIT', opening_balance: 0, is_cash_bank: false },
-     { code: '5101', name_ar: 'تكلفة البضاعة المباعة (COGS)', name_en: 'Cost of Goods Sold', category: 'EXPENSE', sub_category: 'COGS', cash_flow_type: 'OPERATING', normal_balance: 'DEBIT', opening_balance: 0, is_cash_bank: false },
-     { code: '5102', name_ar: 'خصم مسموح به', name_en: 'Sales Discounts Allowed', category: 'EXPENSE', sub_category: 'OPERATING_EXP', cash_flow_type: 'OPERATING', normal_balance: 'DEBIT', opening_balance: 0, is_cash_bank: false },
-     { code: '5103', name_ar: 'مصروفات عمومية وإدارية', name_en: 'General & Admin Expenses', category: 'EXPENSE', sub_category: 'OPERATING_EXP', cash_flow_type: 'OPERATING', normal_balance: 'DEBIT', opening_balance: 0, is_cash_bank: false },
-     { code: '5104', name_ar: 'مصروفات بيع وتوزيع', name_en: 'Selling & Distribution Expenses', category: 'EXPENSE', sub_category: 'OPERATING_EXP', cash_flow_type: 'OPERATING', normal_balance: 'DEBIT', opening_balance: 0, is_cash_bank: false }
+     { code: '1000', name_ar: 'الأصول', name_en: 'Assets', category: 'ASSET', sub_category: 'MAIN_GROUP', cash_flow_type: 'OPERATING', normal_balance: 'DEBIT', opening_balance: 0, is_cash_bank: false, parentCode: '', isHeader: true },
+     { code: '2000', name_ar: 'الالتزامات', name_en: 'Liabilities', category: 'LIABILITY', sub_category: 'MAIN_GROUP', cash_flow_type: 'OPERATING', normal_balance: 'CREDIT', opening_balance: 0, is_cash_bank: false, parentCode: '', isHeader: true },
+     { code: '3000', name_ar: 'حقوق الملكية', name_en: 'Equity', category: 'EQUITY', sub_category: 'EQUITY', cash_flow_type: 'FINANCING', normal_balance: 'CREDIT', opening_balance: 0, is_cash_bank: false, parentCode: '', isHeader: true },
+     { code: '4000', name_ar: 'الإيرادات', name_en: 'Revenues', category: 'REVENUE', sub_category: 'OPERATING_REV', cash_flow_type: 'OPERATING', normal_balance: 'CREDIT', opening_balance: 0, is_cash_bank: false, parentCode: '', isHeader: true },
+     { code: '5000', name_ar: 'المصروفات', name_en: 'Expenses', category: 'EXPENSE', sub_category: 'OPERATING_EXP', cash_flow_type: 'OPERATING', normal_balance: 'DEBIT', opening_balance: 0, is_cash_bank: false, parentCode: '', isHeader: true }
    ];
    
    function safeGetStorage(key, fallback) {
@@ -147,6 +132,14 @@
        mode: 'DETAILED' // 'DETAILED' | 'SUMMARY'
      },
      financialReportMode: 'DETAILED', // 'DETAILED' | 'SUMMARY'
+     agingFilters: { asOfDate: new Date().toISOString().slice(0, 10), partnerId: 'ALL' },
+     manufacturing: { boms: [], workOrders: [], activeSubTab: 'boms' },
+     sectors: {
+       hospitals: [],
+       pharmacies: [],
+       shops: [],
+       malls: []
+     },
      aiMessages: [],
      syncStatus: { enabled: Boolean(supabaseClient), state: 'LOCAL', lastSyncAt: null, message: '' }
    };
@@ -161,8 +154,14 @@
      { id: 'inventory', icon: '📦', ar: 'الدورة المخزنية والمخازن', en: 'Inventory Cycle & Warehouses' },
      { id: 'partners', icon: '🤝', ar: 'العملاء والموردون', en: 'Partners Directory' },
      { id: 'tax', icon: '🏛️', ar: 'الضرائب والفوترة', en: 'Tax & VAT Reconciliation' },
+     { id: 'manufacturing', icon: '🏭', ar: 'نظام التصنيع والإنتاج', en: 'Manufacturing & BOM' },
+     { id: 'hospitals', icon: '🏥', ar: 'نظام المستشفيات والعيادات', en: 'Hospitals & Clinics' },
+     { id: 'pharmacies', icon: '💊', ar: 'نظام الصيدليات', en: 'Pharmacies & Dispensary' },
+     { id: 'shops', icon: '🏪', ar: 'نظام المحلات التجارية', en: 'Retail Shops' },
+     { id: 'malls', icon: '🏬', ar: 'نظام المعارض والمولات التجارية', en: 'Exhibitions & Commercial Malls' },
      { id: 'reports', icon: '📈', ar: 'مركز التقارير الشامل', en: 'Comprehensive Reports Center' },
-     { id: 'settings', icon: '⚙️', ar: 'إعدادات النظام والنسخ', en: 'Settings & Backup' }
+     { id: 'settings', icon: '⚙️', ar: 'إعدادات النظام والنسخ', en: 'Settings & Backup' },
+     { id: 'logo_studio', icon: '🎨', ar: 'استوديو لوجو البرنامج', en: 'Program Logo Studio' }
    ];
    
    const DOC_TYPES = {
@@ -221,6 +220,24 @@
      }
    };
    
+   
+   function deepClone(obj) {
+     if (typeof structuredClone === 'function') {
+       try { return structuredClone(obj); } catch (_) {}
+     }
+     return JSON.parse(JSON.stringify(obj));
+   }
+
+   window.addEventListener('error', (ev) => {
+     const root = document.getElementById('app') || document.body;
+     if (root && !root.innerHTML.trim()) {
+       root.innerHTML = `<div style="padding:20px;font-family:sans-serif;direction:rtl;color:#991b1b;background:#fef2f2;border:1px solid #fecaca;margin:16px;border-radius:10px;">
+         <h3>⚠️ حدث خطأ أثناء تشغيل التطبيق</h3>
+         <pre style="white-space:pre-wrap;font-size:0.85rem;">${escHtml(ev?.message || 'Runtime Error')}</pre>
+       </div>`;
+     }
+   });
+
    const $ = (id) => document.getElementById(id);
    const t = (key) => dict[AWADENO.lang]?.[key] ?? key;
    
@@ -340,7 +357,8 @@
              <button type="button" data-aw-action="toggle-lang" class="aw-btn-sm">${AWADENO.lang === 'ar' ? 'English' : 'العربية'}</button>
            </div>
            <div style="text-align:center;margin-bottom:18px;">
-             <div style="font-size:1.5rem;font-weight:800;color:var(--accent);">AWADENO ERP</div>
+             ${AWADENO.logoSettings?.showInLogin !== false ? `<div style="display:flex;justify-content:center;margin-bottom:8px;"><img src="${escHtml(AWADENO.logoSettings?.src || DEFAULT_AWADENO_LOGO_SVG)}" alt="Logo" style="width:68px;height:68px;object-fit:contain;border-radius:${getLogoRadiusCss(AWADENO.logoSettings?.shape)};" /></div>` : ''}
+             <div style="font-size:1.5rem;font-weight:800;color:var(--accent);">${escHtml(AWADENO.logoSettings?.brandName || 'AWADENO ERP')}</div>
              <h2 style="margin:6px 0 4px 0;font-size:1.12rem;">${t('loginTitle')}</h2>
              <p style="margin:0;opacity:0.75;font-size:0.84rem;">${t('loginSub')}</p>
            </div>
@@ -517,7 +535,7 @@
    
    function loadLocalData() {
      const savedAcc = safeGetStorage(STORAGE_KEYS.accounts, null);
-     AWADENO.accounts = Array.isArray(savedAcc) && savedAcc.length ? savedAcc : structuredClone(DEFAULT_COA);
+     AWADENO.accounts = Array.isArray(savedAcc) && savedAcc.length ? savedAcc : deepClone(DEFAULT_COA);
      AWADENO.journalEntries = safeGetStorage(STORAGE_KEYS.entries, []);
      AWADENO.cashVouchers = safeGetStorage(STORAGE_KEYS.vouchers, []);
      AWADENO.warehouses = safeGetStorage(STORAGE_KEYS.warehouses, [
@@ -526,6 +544,19 @@
      AWADENO.items = safeGetStorage(STORAGE_KEYS.items, []);
      AWADENO.entities = safeGetStorage(STORAGE_KEYS.entities, []);
      AWADENO.transactions = safeGetStorage(STORAGE_KEYS.transactions, []);
+     const savedMfg = safeGetStorage(STORAGE_KEYS.manufacturing, null);
+     AWADENO.manufacturing = (savedMfg && typeof savedMfg === 'object')
+       ? { boms: Array.isArray(savedMfg.boms) ? savedMfg.boms : [], workOrders: Array.isArray(savedMfg.workOrders) ? savedMfg.workOrders : [], activeSubTab: savedMfg.activeSubTab || 'boms' }
+       : { boms: [], workOrders: [], activeSubTab: 'boms' };
+     const savedSec = safeGetStorage(STORAGE_KEYS.sectors, null);
+     AWADENO.sectors = (savedSec && typeof savedSec === 'object')
+       ? {
+           hospitals: Array.isArray(savedSec.hospitals) ? savedSec.hospitals : [],
+           pharmacies: Array.isArray(savedSec.pharmacies) ? savedSec.pharmacies : [],
+           shops: Array.isArray(savedSec.shops) ? savedSec.shops : [],
+           malls: Array.isArray(savedSec.malls) ? savedSec.malls : []
+         }
+       : { hospitals: [], pharmacies: [], shops: [], malls: [] };
      if (AWADENO.items.length && !AWADENO.itemCardFilters.itemId) {
        AWADENO.itemCardFilters.itemId = AWADENO.items[0].id;
      }
@@ -539,6 +570,8 @@
      safeSetStorage(STORAGE_KEYS.items, AWADENO.items);
      safeSetStorage(STORAGE_KEYS.entities, AWADENO.entities);
      safeSetStorage(STORAGE_KEYS.transactions, AWADENO.transactions);
+     safeSetStorage(STORAGE_KEYS.manufacturing, AWADENO.manufacturing);
+     safeSetStorage(STORAGE_KEYS.sectors, AWADENO.sectors);
      pushSnapshotToSupabase(false);
    }
    
@@ -939,10 +972,18 @@
        ? AWADENO.cashVouchers[existingIndex].voucherNo
        : `${type === 'CASH_RECEIPT' ? 'CRV' : 'CPV'}-${String(AWADENO.cashVouchers.length + 1).padStart(5, '0')}`;
    
+     const linkedDocId = String(voucherData.linkedDocId || '').trim();
+     const linkedDoc = linkedDocId ? AWADENO.transactions.find((t) => t.id === linkedDocId) : null;
+     const autoNote = linkedDoc
+       ? (type === 'CASH_RECEIPT' ? `تحصيل من فاتورة مبيعات ${linkedDoc.docNo}` : `سداد دفعة لفاتورة مشتريات ${linkedDoc.docNo}`)
+       : (type === 'CASH_RECEIPT' ? `سند استلام نقدية رقم ${voucherNo}` : `سند صرف نقدية رقم ${voucherNo}`);
+
      const voucherRecord = {
        id, voucherNo, type, date, treasuryAccount, contraAccount,
+       linkedDocId,
+       linkedDocNo: linkedDoc ? linkedDoc.docNo : '',
        amount: Number(amount.toFixed(2)),
-       notes: notes || (type === 'CASH_RECEIPT' ? `سند استلام نقدية رقم ${voucherNo}` : `سند صرف نقدية رقم ${voucherNo}`)
+       notes: notes || autoNote
      };
    
      if (existingIndex >= 0) AWADENO.cashVouchers[existingIndex] = voucherRecord;
@@ -2246,27 +2287,7 @@ ${insights.map((ins) => `${ins.icon} **${ins.title}:** ${ins.detail}`).join('\n'
        ${sub === 'income_stmt' ? renderIncomeStatementView() : ''}
        ${sub === 'balance_sheet' ? renderBalanceSheetView() : ''}
    
-       ${sub === 'coa' ? `
-         <div class="aw-card" style="padding:18px;overflow-x:auto;">
-           <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;">
-             <h3 style="margin:0;">🗂️ ${AWADENO.lang === 'ar' ? 'شجرة الحسابات' : 'Chart of Accounts'}</h3>
-             <button type="button" class="aw-btn aw-btn-primary" onclick="openAddAccountModal()">➕ ${AWADENO.lang === 'ar' ? 'إضافة حساب' : 'Add Account'}</button>
-           </div>
-           <table class="aw-table">
-             <thead><tr><th>${AWADENO.lang === 'ar' ? 'الكود' : 'Code'}</th><th>${AWADENO.lang === 'ar' ? 'الحساب' : 'Account'}</th><th>${AWADENO.lang === 'ar' ? 'الرصيد' : 'Balance'}</th><th>${AWADENO.lang === 'ar' ? 'كشف' : 'Stmt'}</th></tr></thead>
-             <tbody>
-               ${[...AWADENO.accounts].sort((a, b) => a.code.localeCompare(b.code)).map((acc) => `
-                 <tr>
-                   <td><strong>${escHtml(acc.code)}</strong></td>
-                   <td>${escHtml(AWADENO.lang === 'ar' ? acc.name_ar : acc.name_en)}</td>
-                   <td style="font-weight:700;">${fmtNum(balances[acc.code]?.netBalance || 0)}</td>
-                   <td><button type="button" class="aw-btn-sm" onclick="openAccountStatement('${acc.code}')">📑</button></td>
-                 </tr>
-               `).join('')}
-             </tbody>
-           </table>
-         </div>
-       ` : ''}
+       ${sub === 'coa' ? renderCoaTreeView() : ''}
    
        ${sub === 'journal' ? `
          <div class="aw-card" style="padding:18px;">
@@ -2376,7 +2397,7 @@ ${insights.map((ins) => `${ins.icon} **${ins.title}:** ${ins.detail}`).join('\n'
                    <td>${escHtml(v.date)}</td>
                    <td>${v.type === 'CASH_RECEIPT' ? (AWADENO.lang === 'ar' ? '📥 استلام نقدية' : '📥 Receipt') : (AWADENO.lang === 'ar' ? '📤 صرف نقدية' : '📤 Payment')}</td>
                    <td>${escHtml(getAccountName(v.treasuryAccount))}</td>
-                   <td>${escHtml(getAccountName(v.contraAccount))}</td>
+                   <td>${escHtml(getAccountName(v.contraAccount))} ${v.linkedDocNo ? `<span style="padding:2px 6px;border-radius:5px;background:rgba(2,132,199,0.15);color:var(--accent);font-size:0.74rem;font-weight:700;">🔗 ${escHtml(v.linkedDocNo)}</span>` : ''}</td>
                    <td style="font-weight:700;">${fmtNum(v.amount)}</td>
                    <td style="display:flex;gap:6px;">
                      <button type="button" class="aw-btn-sm" onclick="openCashVoucherModal('${v.type}', '${v.id}')">${t('editBtn')}</button>
@@ -2446,6 +2467,7 @@ ${insights.map((ins) => `${ins.icon} **${ins.title}:** ${ins.detail}`).join('\n'
                      <td>${escHtml(d.date)}</td>
                      <td style="font-weight:700;">${fmtNum(d.grandTotal)} EGP</td>
                      <td style="display:flex;gap:6px;">
+                       ${(d.type === 'SALE' || d.type === 'PURCHASE') ? `<button type="button" class="aw-btn-sm ${d.type === 'SALE' ? 'aw-btn-success' : 'aw-btn-primary'}" onclick="openQuickSettleInvoiceModal('${d.id}')">${d.type === 'SALE' ? (AWADENO.lang === 'ar' ? '💵 تحصيل' : '💵 Collect') : (AWADENO.lang === 'ar' ? '💳 سداد' : '💳 Pay')}</button>` : ''}
                        <button type="button" class="aw-btn-sm" onclick="openCommercialModal('${domain}', '${d.id}')">${t('editBtn')}</button>
                        <button type="button" class="aw-btn-sm aw-btn-danger" onclick="deleteDocTx('${d.id}')">${t('deleteBtn')}</button>
                      </td>
@@ -2990,6 +3012,272 @@ ${insights.map((ins) => `${ins.icon} **${ins.title}:** ${ins.detail}`).join('\n'
      `;
    }
 
+
+   /* =========================================================
+      INVOICE-TO-PAYMENT LINKING & AGING REPORTS (AR & AP)
+      ========================================================= */
+
+   function computeInvoiceSettlements(asOfDateStr = '') {
+     const cutoff = asOfDateStr || new Date().toISOString().slice(0, 10);
+     const refTime = new Date(cutoff).getTime();
+
+     // Sum cash receipts linked to SALE and cash payments linked to PURCHASE
+     const paidByDocId = {};
+     AWADENO.cashVouchers.forEach((v) => {
+       if (!v.linkedDocId) return;
+       if (cutoff && v.date > cutoff) return;
+       paidByDocId[v.linkedDocId] = Number(((paidByDocId[v.linkedDocId] || 0) + Number(v.amount || 0)).toFixed(2));
+     });
+
+     const enrich = (tx) => {
+       const total = Number(tx.grandTotal || 0);
+       const paid = Number(paidByDocId[tx.id] || 0);
+       const remaining = Number(Math.max(0, total - paid).toFixed(2));
+       const txTime = new Date(tx.date || cutoff).getTime();
+       const ageDays = Math.max(0, Math.floor((refTime - txTime) / (1000 * 60 * 60 * 24)));
+       let bucket = '0_30';
+       if (ageDays > 90) bucket = '90_PLUS';
+       else if (ageDays > 60) bucket = '61_90';
+       else if (ageDays > 30) bucket = '31_60';
+
+       const status = remaining <= 0.01 ? 'PAID' : (paid > 0 ? 'PARTIAL' : 'UNPAID');
+       return {
+         ...tx,
+         partnerName: getPartnerName(tx.entityId),
+         paidAmount: paid,
+         remainingAmount: remaining,
+         ageDays,
+         bucket,
+         status
+       };
+     };
+
+     const salesInvoices = AWADENO.transactions
+       .filter((t) => t.type === 'SALE' && (!cutoff || t.date <= cutoff))
+       .map(enrich)
+       .sort((a, b) => b.ageDays - a.ageDays);
+
+     const purchaseInvoices = AWADENO.transactions
+       .filter((t) => t.type === 'PURCHASE' && (!cutoff || t.date <= cutoff))
+       .map(enrich)
+       .sort((a, b) => b.ageDays - a.ageDays);
+
+     const summarizeBuckets = (list) => {
+       const res = { total: 0, paid: 0, remaining: 0, b0_30: 0, b31_60: 0, b61_90: 0, b90_plus: 0 };
+       list.forEach((inv) => {
+         res.total += inv.grandTotal;
+         res.paid += inv.paidAmount;
+         res.remaining += inv.remainingAmount;
+         if (inv.remainingAmount > 0) {
+           if (inv.bucket === '0_30') res.b0_30 += inv.remainingAmount;
+           else if (inv.bucket === '31_60') res.b31_60 += inv.remainingAmount;
+           else if (inv.bucket === '61_90') res.b61_90 += inv.remainingAmount;
+           else res.b90_plus += inv.remainingAmount;
+         }
+       });
+       Object.keys(res).forEach((k) => { res[k] = Number(res[k].toFixed(2)); });
+       return res;
+     };
+
+     return {
+       asOfDate: cutoff,
+       salesInvoices,
+       purchaseInvoices,
+       arSummary: summarizeBuckets(salesInvoices),
+       apSummary: summarizeBuckets(purchaseInvoices)
+     };
+   }
+
+   window.openQuickSettleInvoiceModal = function (docId) {
+     const doc = AWADENO.transactions.find((t) => t.id === docId);
+     if (!doc) return;
+     const { salesInvoices, purchaseInvoices } = computeInvoiceSettlements();
+     const enriched = [...salesInvoices, ...purchaseInvoices].find((x) => x.id === docId) || { remainingAmount: doc.grandTotal };
+     const isSale = doc.type === 'SALE';
+     const vchType = isSale ? 'CASH_RECEIPT' : 'CASH_PAYMENT';
+     const defaultContra = isSale ? '1103' : '2101';
+
+     openCashVoucherModal(vchType, null, {
+       linkedDocId: doc.id,
+       contraAccount: defaultContra,
+       amount: enriched.remainingAmount > 0 ? enriched.remainingAmount : doc.grandTotal,
+       notes: isSale ? `تحصيل فاتورة مبيعات ${doc.docNo}` : `سداد دفعة فاتورة مشتريات ${doc.docNo}`
+     });
+   };
+
+   function renderArAgingReportView() {
+     const isAr = AWADENO.lang === 'ar';
+     const f = AWADENO.agingFilters;
+     const { salesInvoices, arSummary } = computeInvoiceSettlements(f.asOfDate);
+     const filtered = f.partnerId === 'ALL' ? salesInvoices : salesInvoices.filter((i) => i.entityId === f.partnerId);
+     const customers = AWADENO.entities.filter((e) => e.type === 'CUSTOMER');
+
+     return `
+       <div class="aw-card" style="padding:18px;">
+         <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:12px;">
+           <div>
+             <h3 style="margin:0 0 4px 0;">⏳ ${isAr ? 'تقرير أعمار الديون (تحصيلات فواتير المبيعات)' : 'Accounts Receivable Aging Report'}</h3>
+             <p style="margin:0;opacity:0.75;font-size:0.82rem;">${isAr ? 'متابعة الفواتير المسددة كليًا أو جزئيًا والمبالغ المتبقية حسب فترة التأخير' : 'Track paid, partial & unpaid sales invoices by aging buckets'}</p>
+           </div>
+           <button type="button" class="aw-btn aw-btn-outline" onclick="exportArAgingExcel()">📥 Excel</button>
+         </div>
+
+         <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px;margin-bottom:14px;padding:12px;border-radius:10px;background:var(--bg-kpi);">
+           <div>
+             <label style="display:block;font-size:0.78rem;margin-bottom:4px;">${isAr ? 'حتى تاريخ:' : 'As of Date:'}</label>
+             <input type="date" class="aw-input" value="${f.asOfDate}" onchange="AWADENO.agingFilters.asOfDate=this.value; renderApp();" />
+           </div>
+           <div>
+             <label style="display:block;font-size:0.78rem;margin-bottom:4px;">${isAr ? 'العميل:' : 'Customer:'}</label>
+             <select class="aw-input" onchange="AWADENO.agingFilters.partnerId=this.value; renderApp();">
+               <option value="ALL" ${f.partnerId === 'ALL' ? 'selected' : ''}>${isAr ? 'جميع العملاء' : 'All Customers'}</option>
+               ${customers.map((c) => `<option value="${c.id}" ${f.partnerId === c.id ? 'selected' : ''}>${escHtml(c.code)} — ${escHtml(c.name)}</option>`).join('')}
+             </select>
+           </div>
+         </div>
+
+         <div class="aw-kpi-grid" style="margin-bottom:14px;">
+           <div class="aw-kpi-card"><div class="aw-kpi-label">${isAr ? 'إجمالي المتبقي للتحصيل' : 'Total Receivable'}</div><div class="aw-kpi-val" style="color:#0284c7;">${fmtNum(arSummary.remaining)} EGP</div></div>
+           <div class="aw-kpi-card"><div class="aw-kpi-label">0 - 30 ${isAr ? 'يوم' : 'Days'}</div><div class="aw-kpi-val" style="color:#10b981;">${fmtNum(arSummary.b0_30)}</div></div>
+           <div class="aw-kpi-card"><div class="aw-kpi-label">31 - 60 ${isAr ? 'يوم' : 'Days'}</div><div class="aw-kpi-val" style="color:#eab308;">${fmtNum(arSummary.b31_60)}</div></div>
+           <div class="aw-kpi-card"><div class="aw-kpi-label">61 - 90 ${isAr ? 'يوم' : 'Days'}</div><div class="aw-kpi-val" style="color:#f97316;">${fmtNum(arSummary.b61_90)}</div></div>
+           <div class="aw-kpi-card"><div class="aw-kpi-label">+90 ${isAr ? 'يوم' : 'Days'}</div><div class="aw-kpi-val" style="color:#ef4444;">${fmtNum(arSummary.b90_plus)}</div></div>
+         </div>
+
+         <div style="overflow-x:auto;">
+           <table class="aw-table">
+             <thead>
+               <tr>
+                 <th>${isAr ? 'رقم الفاتورة' : 'Invoice #'}</th>
+                 <th>${isAr ? 'التاريخ' : 'Date'}</th>
+                 <th>${isAr ? 'العميل' : 'Customer'}</th>
+                 <th>${isAr ? 'إجمالي الفاتورة' : 'Total'}</th>
+                 <th>${isAr ? 'المحصل' : 'Collected'}</th>
+                 <th>${isAr ? 'المتبقي' : 'Remaining'}</th>
+                 <th>${isAr ? 'العمر (يوم)' : 'Age (d)'}</th>
+                 <th>${isAr ? 'الحالة' : 'Status'}</th>
+                 <th>${isAr ? 'تحصيل' : 'Collect'}</th>
+               </tr>
+             </thead>
+             <tbody>
+               ${filtered.length === 0 ? `<tr><td colspan="9" style="text-align:center;opacity:0.7;">—</td></tr>` :
+                 filtered.map((inv) => `
+                   <tr>
+                     <td><strong>${escHtml(inv.docNo)}</strong></td>
+                     <td>${escHtml(inv.date)}</td>
+                     <td>${escHtml(inv.partnerName)}</td>
+                     <td>${fmtNum(inv.grandTotal)}</td>
+                     <td style="color:#10b981;font-weight:700;">${fmtNum(inv.paidAmount)}</td>
+                     <td style="color:${inv.remainingAmount > 0 ? '#ef4444' : '#10b981'};font-weight:800;">${fmtNum(inv.remainingAmount)}</td>
+                     <td>${inv.ageDays}</td>
+                     <td>${inv.status === 'PAID' ? (isAr ? '✅ مسددة' : '✅ Paid') : (inv.status === 'PARTIAL' ? (isAr ? '🟡 جزئي' : '🟡 Partial') : (isAr ? '🔴 غير مسددة' : '🔴 Unpaid'))}</td>
+                     <td>${inv.remainingAmount > 0 ? `<button type="button" class="aw-btn-sm aw-btn-success" onclick="openQuickSettleInvoiceModal('${inv.id}')">➕ ${isAr ? 'تحصيل' : 'Collect'}</button>` : '—'}</td>
+                   </tr>
+                 `).join('')
+               }
+             </tbody>
+           </table>
+         </div>
+       </div>
+     `;
+   }
+
+   function renderApPayablesReportView() {
+     const isAr = AWADENO.lang === 'ar';
+     const f = AWADENO.agingFilters;
+     const { purchaseInvoices, apSummary } = computeInvoiceSettlements(f.asOfDate);
+     const filtered = f.partnerId === 'ALL' ? purchaseInvoices : purchaseInvoices.filter((i) => i.entityId === f.partnerId);
+     const suppliers = AWADENO.entities.filter((e) => e.type === 'SUPPLIER');
+
+     return `
+       <div class="aw-card" style="padding:18px;">
+         <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:12px;">
+           <div>
+             <h3 style="margin:0 0 4px 0;">🧾 ${isAr ? 'تقرير مستحقات الموردين وفواتير المشتريات المسددة والمتبقية' : 'Supplier Payables & Purchase Invoice Settlement Report'}</h3>
+             <p style="margin:0;opacity:0.75;font-size:0.82rem;">${isAr ? 'معرفة الفلوس التي عليك من كل فاتورة مشتريات وما تم دفعه والمتبقي' : 'Know exactly what is owed on each purchase invoice, paid amounts & balances'}</p>
+           </div>
+           <button type="button" class="aw-btn aw-btn-outline" onclick="exportApPayablesExcel()">📥 Excel</button>
+         </div>
+
+         <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px;margin-bottom:14px;padding:12px;border-radius:10px;background:var(--bg-kpi);">
+           <div>
+             <label style="display:block;font-size:0.78rem;margin-bottom:4px;">${isAr ? 'حتى تاريخ:' : 'As of Date:'}</label>
+             <input type="date" class="aw-input" value="${f.asOfDate}" onchange="AWADENO.agingFilters.asOfDate=this.value; renderApp();" />
+           </div>
+           <div>
+             <label style="display:block;font-size:0.78rem;margin-bottom:4px;">${isAr ? 'المورد:' : 'Supplier:'}</label>
+             <select class="aw-input" onchange="AWADENO.agingFilters.partnerId=this.value; renderApp();">
+               <option value="ALL" ${f.partnerId === 'ALL' ? 'selected' : ''}>${isAr ? 'جميع الموردين' : 'All Suppliers'}</option>
+               ${suppliers.map((s) => `<option value="${s.id}" ${f.partnerId === s.id ? 'selected' : ''}>${escHtml(s.code)} — ${escHtml(s.name)}</option>`).join('')}
+             </select>
+           </div>
+         </div>
+
+         <div class="aw-kpi-grid" style="margin-bottom:14px;">
+           <div class="aw-kpi-card"><div class="aw-kpi-label">${isAr ? 'إجمالي فواتير المشتريات' : 'Total Purchases'}</div><div class="aw-kpi-val">${fmtNum(apSummary.total)} EGP</div></div>
+           <div class="aw-kpi-card"><div class="aw-kpi-label">${isAr ? 'إجمالي المدفوع للموردين' : 'Total Paid'}</div><div class="aw-kpi-val" style="color:#10b981;">${fmtNum(apSummary.paid)} EGP</div></div>
+           <div class="aw-kpi-card"><div class="aw-kpi-label">${isAr ? 'إجمالي الفلوس المتبقية عليك' : 'Total Remaining Owed'}</div><div class="aw-kpi-val" style="color:#ef4444;">${fmtNum(apSummary.remaining)} EGP</div></div>
+           <div class="aw-kpi-card"><div class="aw-kpi-label">+60 ${isAr ? 'يوم تأخير' : 'Days Overdue'}</div><div class="aw-kpi-val" style="color:#f97316;">${fmtNum(apSummary.b61_90 + apSummary.b90_plus)} EGP</div></div>
+         </div>
+
+         <div style="overflow-x:auto;">
+           <table class="aw-table">
+             <thead>
+               <tr>
+                 <th>${isAr ? 'فاتورة المشتريات' : 'Purchase #'}</th>
+                 <th>${isAr ? 'التاريخ' : 'Date'}</th>
+                 <th>${isAr ? 'المورد' : 'Supplier'}</th>
+                 <th>${isAr ? 'قيمة الفاتورة' : 'Invoice Total'}</th>
+                 <th>${isAr ? 'المدفوع' : 'Paid'}</th>
+                 <th>${isAr ? 'المتبقي عليك' : 'Remaining Owed'}</th>
+                 <th>${isAr ? 'العمر (يوم)' : 'Age (d)'}</th>
+                 <th>${isAr ? 'الحالة' : 'Status'}</th>
+                 <th>${isAr ? 'سداد' : 'Pay'}</th>
+               </tr>
+             </thead>
+             <tbody>
+               ${filtered.length === 0 ? `<tr><td colspan="9" style="text-align:center;opacity:0.7;">—</td></tr>` :
+                 filtered.map((inv) => `
+                   <tr>
+                     <td><strong>${escHtml(inv.docNo)}</strong></td>
+                     <td>${escHtml(inv.date)}</td>
+                     <td>${escHtml(inv.partnerName)}</td>
+                     <td>${fmtNum(inv.grandTotal)}</td>
+                     <td style="color:#10b981;font-weight:700;">${fmtNum(inv.paidAmount)}</td>
+                     <td style="color:${inv.remainingAmount > 0 ? '#ef4444' : '#10b981'};font-weight:800;">${fmtNum(inv.remainingAmount)}</td>
+                     <td>${inv.ageDays}</td>
+                     <td>${inv.status === 'PAID' ? (isAr ? '✅ مسددة' : '✅ Paid') : (inv.status === 'PARTIAL' ? (isAr ? '🟡 مسددة جزئياً' : '🟡 Partial') : (isAr ? '🔴 غير مسددة' : '🔴 Unpaid'))}</td>
+                     <td>${inv.remainingAmount > 0 ? `<button type="button" class="aw-btn-sm aw-btn-danger" onclick="openQuickSettleInvoiceModal('${inv.id}')">➖ ${isAr ? 'سداد دفعة' : 'Pay'}</button>` : '—'}</td>
+                   </tr>
+                 `).join('')
+               }
+             </tbody>
+           </table>
+         </div>
+       </div>
+     `;
+   }
+
+   window.exportArAgingExcel = function () {
+     const { salesInvoices } = computeInvoiceSettlements(AWADENO.agingFilters.asOfDate);
+     window.exportToExcelSheet(
+       'AR_Aging_Report',
+       'AR_Aging',
+       ['Invoice #', 'Date', 'Customer', 'Total', 'Collected', 'Remaining', 'Age Days', 'Status'],
+       salesInvoices.map((i) => [i.docNo, i.date, i.partnerName, i.grandTotal, i.paidAmount, i.remainingAmount, i.ageDays, i.status])
+     );
+   };
+
+   window.exportApPayablesExcel = function () {
+     const { purchaseInvoices } = computeInvoiceSettlements(AWADENO.agingFilters.asOfDate);
+     window.exportToExcelSheet(
+       'AP_Purchase_Settlements',
+       'AP_Settlements',
+       ['Purchase #', 'Date', 'Supplier', 'Total', 'Paid', 'Remaining Owed', 'Age Days', 'Status'],
+       purchaseInvoices.map((i) => [i.docNo, i.date, i.partnerName, i.grandTotal, i.paidAmount, i.remainingAmount, i.ageDays, i.status])
+     );
+   };
+
    function renderFinancialReportsSection() {
      const isAr = AWADENO.lang === 'ar';
      if (!AWADENO.subTabs.financialReportType) AWADENO.subTabs.financialReportType = 'account_stmt';
@@ -3007,6 +3295,8 @@ ${insights.map((ins) => `${ins.icon} **${ins.title}:** ${ins.detail}`).join('\n'
              <button type="button" class="aw-btn-sm ${fType === 'income' ? 'aw-btn-primary' : ''}" data-aw-fin-type="income">📊 ${isAr ? 'قائمة الدخل' : 'Income Statement'}</button>
              <button type="button" class="aw-btn-sm ${fType === 'balance' ? 'aw-btn-primary' : ''}" data-aw-fin-type="balance">🏛️ ${isAr ? 'المركز المالي' : 'Balance Sheet'}</button>
              <button type="button" class="aw-btn-sm ${fType === 'cashflow' ? 'aw-btn-primary' : ''}" data-aw-fin-type="cashflow">💸 ${isAr ? 'التدفقات النقدية' : 'Cash Flows'}</button>
+             <button type="button" class="aw-btn-sm ${fType === 'ar_aging' ? 'aw-btn-primary' : ''}" data-aw-fin-type="ar_aging">⏳ ${isAr ? 'أعمار الديون (المبيعات)' : 'AR Aging'}</button>
+             <button type="button" class="aw-btn-sm ${fType === 'ap_payables' ? 'aw-btn-primary' : ''}" data-aw-fin-type="ap_payables">🧾 ${isAr ? 'مستحقات فواتير المشتريات' : 'AP Invoices'}</button>
            </div>
          </div>
        </div>
@@ -3015,6 +3305,8 @@ ${insights.map((ins) => `${ins.icon} **${ins.title}:** ${ins.detail}`).join('\n'
        ${fType === 'income' ? renderIncomeStatementView() : ''}
        ${fType === 'balance' ? renderBalanceSheetView() : ''}
        ${fType === 'cashflow' ? renderCashFlowStatementView() : ''}
+       ${fType === 'ar_aging' ? renderArAgingReportView() : ''}
+       ${fType === 'ap_payables' ? renderApPayablesReportView() : ''}
      `;
    }
 
@@ -3123,30 +3415,48 @@ ${insights.map((ins) => `${ins.icon} **${ins.title}:** ${ins.detail}`).join('\n'
      if (ok) closeAwadenoModal();
    };
    
-   window.openCashVoucherModal = function (type = 'CASH_RECEIPT', editId = null) {
+   window.openCashVoucherModal = function (type = 'CASH_RECEIPT', editId = null, preset = {}) {
+     const isAr = AWADENO.lang === 'ar';
      const existing = editId ? AWADENO.cashVouchers.find((v) => v.id === editId) : null;
      const activeType = existing ? existing.type : type;
      const isRec = activeType === 'CASH_RECEIPT';
      const defaultTreasury = existing?.treasuryAccount || '1101';
-     const defaultContra = existing?.contraAccount || '';
-   
+     const defaultContra = existing?.contraAccount || preset.contraAccount || '';
+     const selectedLinkedId = existing?.linkedDocId || preset.linkedDocId || '';
+     const defaultAmt = existing ? existing.amount : (preset.amount ?? '');
+     const defaultNotes = existing ? existing.notes : (preset.notes || '');
+
+     const { salesInvoices, purchaseInvoices } = computeInvoiceSettlements();
+     const candidateDocs = isRec ? salesInvoices : purchaseInvoices;
+
      const root = ensureModalContainer();
      root.innerHTML = `
        <div style="position:fixed;inset:0;background:rgba(0,0,0,0.65);display:flex;align-items:center;justify-content:center;z-index:9999;padding:14px;">
-         <div class="aw-card" style="width:100%;max-width:480px;padding:18px;">
+         <div class="aw-card" style="width:100%;max-width:500px;max-height:90vh;overflow-y:auto;padding:18px;">
            <h3 style="margin:0 0 12px 0;color:${isRec ? '#10b981' : '#ef4444'};">
-             ${isRec ? (AWADENO.lang === 'ar' ? '📥 سند استلام نقدية' : '📥 Cash Receipt Voucher') : (AWADENO.lang === 'ar' ? '📤 سند صرف نقدية' : '📤 Cash Payment Voucher')}
+             ${isRec ? (isAr ? '📥 سند استلام نقدية / تحصيل فاتورة' : '📥 Cash Receipt / Invoice Collection') : (isAr ? '📤 سند صرف نقدية / سداد فاتورة مشتريات' : '📤 Cash Payment / Purchase Settlement')}
            </h3>
            <div style="display:grid;gap:10px;">
-             <select id="vch-type" class="aw-input">
-               <option value="CASH_RECEIPT" ${isRec ? 'selected' : ''}>${AWADENO.lang === 'ar' ? 'سند استلام نقدية (قبض)' : 'Cash Receipt'}</option>
-               <option value="CASH_PAYMENT" ${!isRec ? 'selected' : ''}>${AWADENO.lang === 'ar' ? 'سند صرف نقدية (دفع)' : 'Cash Payment'}</option>
+             <select id="vch-type" class="aw-input" onchange="openCashVoucherModal(this.value, '${editId || ''}')">
+               <option value="CASH_RECEIPT" ${isRec ? 'selected' : ''}>${isAr ? 'سند استلام نقدية (قبض / تحصيل مبيعات)' : 'Cash Receipt'}</option>
+               <option value="CASH_PAYMENT" ${!isRec ? 'selected' : ''}>${isAr ? 'سند صرف نقدية (دفع / سداد مشتريات)' : 'Cash Payment'}</option>
              </select>
+             <div>
+               <label style="display:block;font-size:0.78rem;margin-bottom:4px;">${isRec ? (isAr ? 'ربط بفاتورة مبيعات (اختياري — لتحديث أعمار الديون):' : 'Link to Sales Invoice (Optional):') : (isAr ? 'ربط بفاتورة مشتريات (اختياري — لمعرفة المتبقي عليك):' : 'Link to Purchase Invoice (Optional):')}</label>
+               <select id="vch-linked-doc" class="aw-input" onchange="const opt=this.options[this.selectedIndex]; const rem=opt?.getAttribute('data-rem'); if(rem && Number(rem)>0){$('vch-amount').value=rem;} if(this.value && !$('vch-contra-input').value){$('vch-contra-input').value='${isRec ? '1103' : '2101'}';}">
+                 <option value="">${isAr ? '— بدون ربط بفاتورة محددة —' : '— No specific invoice link —'}</option>
+                 ${candidateDocs.map((d) => `
+                   <option value="${escHtml(d.id)}" data-rem="${d.remainingAmount}" ${String(selectedLinkedId) === String(d.id) ? 'selected' : ''}>
+                     ${escHtml(d.docNo)} | ${escHtml(d.date)} | ${escHtml(d.partnerName)} — ${isAr ? 'المتبقي:' : 'Rem:'} ${fmtNum(d.remainingAmount)} EGP
+                   </option>
+                 `).join('')}
+               </select>
+             </div>
              <input id="vch-date" type="date" class="aw-input" value="${existing ? existing.date : new Date().toISOString().slice(0, 10)}" />
-             ${renderAccountSearchInput('vch-treasury-input', defaultTreasury, AWADENO.lang === 'ar' ? 'حساب الخزينة / البنك (ابحث بالكود أو الاسم):' : 'Cash/Bank Account:')}
-             ${renderAccountSearchInput('vch-contra-input', defaultContra, AWADENO.lang === 'ar' ? 'الحساب المقابل (ابحث بالكود أو الاسم):' : 'Contra GL Account:')}
-             <input id="vch-amount" type="number" step="0.01" class="aw-input" value="${existing ? existing.amount : ''}" placeholder="${AWADENO.lang === 'ar' ? 'المبلغ (EGP)' : 'Amount'}" />
-             <input id="vch-notes" type="text" class="aw-input" value="${existing ? escHtml(existing.notes) : ''}" placeholder="${AWADENO.lang === 'ar' ? 'البيان / الشرح' : 'Notes'}" />
+             ${renderAccountSearchInput('vch-treasury-input', defaultTreasury, isAr ? 'حساب الخزينة / البنك (ابحث بالكود أو الاسم):' : 'Cash/Bank Account:')}
+             ${renderAccountSearchInput('vch-contra-input', defaultContra, isAr ? 'الحساب المقابل (ابحث بالكود أو الاسم):' : 'Contra GL Account:')}
+             <input id="vch-amount" type="number" step="0.01" class="aw-input" value="${defaultAmt}" placeholder="${isAr ? 'المبلغ (EGP)' : 'Amount'}" />
+             <input id="vch-notes" type="text" class="aw-input" value="${escHtml(defaultNotes)}" placeholder="${isAr ? 'البيان / الشرح' : 'Notes'}" />
            </div>
            <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:14px;">
              <button type="button" class="aw-btn aw-btn-outline" onclick="closeAwadenoModal()">${t('cancelBtn')}</button>
@@ -3163,6 +3473,7 @@ ${insights.map((ins) => `${ins.icon} **${ins.title}:** ${ins.detail}`).join('\n'
      const ok = window.saveCashVoucher({
        id: editId || null,
        type: $('vch-type').value,
+       linkedDocId: $('vch-linked-doc') ? $('vch-linked-doc').value : '',
        date: $('vch-date').value,
        treasuryAccount: treasuryCode,
        contraAccount: contraCode,
@@ -3225,28 +3536,100 @@ ${insights.map((ins) => `${ins.icon} **${ins.title}:** ${ins.detail}`).join('\n'
      renderApp();
    };
    
-   window.openAddAccountModal = function () {
+
+   function getAccountDepth(code, visited = new Set()) {
+     const acc = AWADENO.accounts.find((a) => String(a.code) === String(code));
+     if (!acc || !acc.parentCode || visited.has(String(acc.code))) return 0;
+     visited.add(String(acc.code));
+     return 1 + getAccountDepth(acc.parentCode, visited);
+   }
+
+   function getAccountPathLabel(code) {
+     const parts = [];
+     let cur = AWADENO.accounts.find((a) => String(a.code) === String(code));
+     const guard = new Set();
+     while (cur && !guard.has(String(cur.code))) {
+       guard.add(String(cur.code));
+       parts.unshift(`${cur.code} - ${AWADENO.lang === 'ar' ? cur.name_ar : cur.name_en}`);
+       cur = cur.parentCode ? AWADENO.accounts.find((a) => String(a.code) === String(cur.parentCode)) : null;
+     }
+     return parts.join(' ← ');
+   }
+
+   function getRolledUpAccountBalances() {
+     const direct = getAllAccountBalances();
+     const rolled = {};
+     AWADENO.accounts.forEach((a) => {
+       rolled[a.code] = { ...direct[a.code], rolledBalance: Number(direct[a.code]?.netBalance || 0) };
+     });
+
+     // Sort by depth descending so children roll up into parents accurately
+     const sortedByDepth = [...AWADENO.accounts].sort((a, b) => getAccountDepth(b.code) - getAccountDepth(a.code));
+     sortedByDepth.forEach((acc) => {
+       if (!acc.parentCode) return;
+       const parent = AWADENO.accounts.find((p) => String(p.code) === String(acc.parentCode));
+       if (!parent) return;
+       const childVal = Number(rolled[acc.code]?.rolledBalance || 0);
+       const sameSign = acc.normal_balance === parent.normal_balance;
+       rolled[parent.code].rolledBalance = Number(
+         (Number(rolled[parent.code]?.rolledBalance || 0) + (sameSign ? childVal : -childVal)).toFixed(2)
+       );
+     });
+
+     return rolled;
+   }
+
+   window.openAddAccountModal = function (presetParentCode = '', presetCategory = 'ASSET', presetNormal = 'DEBIT') {
+     const isAr = AWADENO.lang === 'ar';
+     const sortedAccs = [...AWADENO.accounts].sort((a, b) => String(a.code).localeCompare(String(b.code)));
+     const matchedParent = presetParentCode ? AWADENO.accounts.find((x) => String(x.code) === String(presetParentCode)) : null;
+     const suggestedCode = suggestNextChildCode(presetParentCode);
+     const activeCat = matchedParent ? matchedParent.category : presetCategory;
+     const activeNorm = matchedParent ? matchedParent.normal_balance : presetNormal;
+     const parentPathText = presetParentCode ? getAccountPathLabel(presetParentCode) : (isAr ? 'حساب رئيسي جديد (بدون حساب أب)' : 'New Root Account');
+
      const root = ensureModalContainer();
      root.innerHTML = `
        <div style="position:fixed;inset:0;background:rgba(0,0,0,0.65);display:flex;align-items:center;justify-content:center;z-index:9999;padding:14px;">
-         <div class="aw-card" style="width:100%;max-width:440px;padding:18px;">
-           <h3 style="margin:0 0 12px 0;">➕ ${AWADENO.lang === 'ar' ? 'إضافة حساب' : 'Add Account'}</h3>
+         <div class="aw-card" style="width:100%;max-width:490px;max-height:90vh;overflow-y:auto;padding:18px;">
+           <h3 style="margin:0 0 6px 0;">➕ ${isAr ? 'تكويد حساب في الشجرة الهرمية' : 'Add Account to Hierarchy'}</h3>
+           <div style="font-size:0.78rem;opacity:0.82;margin-bottom:12px;padding:7px 10px;border-radius:7px;background:var(--bg-kpi);">
+             <strong>${isAr ? 'المسار المختار:' : 'Selected Path:'}</strong> ${escHtml(parentPathText)}
+           </div>
            <div style="display:grid;gap:10px;">
-             <input id="acc-code" class="aw-input" placeholder="${AWADENO.lang === 'ar' ? 'كود الحساب' : 'Code'}" />
-             <input id="acc-ar" class="aw-input" placeholder="${AWADENO.lang === 'ar' ? 'اسم الحساب بالعربية' : 'Arabic Name'}" />
-             <input id="acc-en" class="aw-input" placeholder="${AWADENO.lang === 'ar' ? 'اسم الحساب بالإنجليزية' : 'English Name'}" />
-             <select id="acc-cat" class="aw-input">
-               <option value="ASSET">ASSET</option>
-               <option value="LIABILITY">LIABILITY</option>
-               <option value="EQUITY">EQUITY</option>
-               <option value="REVENUE">REVENUE</option>
-               <option value="EXPENSE">EXPENSE</option>
-             </select>
-             <select id="acc-norm" class="aw-input">
-               <option value="DEBIT">DEBIT</option>
-               <option value="CREDIT">CREDIT</option>
-             </select>
-             <label style="font-size:0.84rem;"><input id="acc-cash" type="checkbox" /> ${AWADENO.lang === 'ar' ? 'حساب خزينة أو بنك' : 'Cash / Bank Account'}</label>
+             <div>
+               <label style="display:block;font-size:0.78rem;margin-bottom:4px;">${isAr ? 'الحساب الأب (رئيسي أو فرعي — يمكنك التكويد تحت أي فرع):' : 'Parent Account (Root or any Sub-account):'}</label>
+               <select id="acc-parent" class="aw-input" onchange="const p=AWADENO.accounts.find(x=>String(x.code)===this.value); if(p){$('acc-cat').value=p.category; $('acc-norm').value=p.normal_balance;} $('acc-code').value=suggestNextChildCode(this.value);">
+                 <option value="">${isAr ? '— حساب رئيسي جديد (بدون أب) —' : '— Root Account (No Parent) —'}</option>
+                 ${sortedAccs.map((a) => `<option value="${escHtml(a.code)}" ${String(presetParentCode) === String(a.code) ? 'selected' : ''}>${'↳ '.repeat(getAccountDepth(a.code))}${escHtml(a.code)} — ${escHtml(isAr ? a.name_ar : a.name_en)}</option>`).join('')}
+               </select>
+             </div>
+             <input id="acc-code" class="aw-input" value="${escHtml(suggestedCode)}" placeholder="${isAr ? 'كود الحساب (يمكنك تعديله لأي كود تريده)' : 'Account Code'}" />
+             <input id="acc-ar" class="aw-input" placeholder="${isAr ? 'اسم الحساب بالعربية (مثال: عميل الأمل أو نقدي أو آجل)' : 'Arabic Name'}" />
+             <input id="acc-en" class="aw-input" placeholder="${isAr ? 'اسم الحساب بالإنجليزية (اختياري)' : 'English Name'}" />
+             <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
+               <select id="acc-cat" class="aw-input">
+                 <option value="ASSET" ${presetCategory === 'ASSET' ? 'selected' : ''}>ASSET (أصول)</option>
+                 <option value="LIABILITY" ${presetCategory === 'LIABILITY' ? 'selected' : ''}>LIABILITY (التزامات)</option>
+                 <option value="EQUITY" ${presetCategory === 'EQUITY' ? 'selected' : ''}>EQUITY (حقوق ملكية)</option>
+                 <option value="REVENUE" ${presetCategory === 'REVENUE' ? 'selected' : ''}>REVENUE (إيرادات)</option>
+                 <option value="EXPENSE" ${presetCategory === 'EXPENSE' ? 'selected' : ''}>EXPENSE (مصروفات)</option>
+               </select>
+               <select id="acc-norm" class="aw-input">
+                 <option value="DEBIT" ${presetNormal === 'DEBIT' ? 'selected' : ''}>DEBIT (مدين)</option>
+                 <option value="CREDIT" ${presetNormal === 'CREDIT' ? 'selected' : ''}>CREDIT (دائن)</option>
+               </select>
+             </div>
+             <div>
+               <label style="display:block;font-size:0.78rem;margin-bottom:4px;">${isAr ? 'تصنيف التعامل / السداد (اختياري للعملاء أو الحسابات الفرعية):' : 'Settlement / Billing Mode (Optional):'}</label>
+               <select id="acc-mode" class="aw-input">
+                 <option value="GENERAL">${isAr ? 'عام / تجميعي' : 'General / Grouping'}</option>
+                 <option value="CASH">${isAr ? 'نقدي (Cash)' : 'Cash'}</option>
+                 <option value="CREDIT">${isAr ? 'آجل (Credit)' : 'Credit'}</option>
+               </select>
+             </div>
+             <input id="acc-open" type="number" step="0.01" class="aw-input" placeholder="${isAr ? 'رصيد افتتاحي (اختياري)' : 'Opening Balance (Optional)'}" />
+             <label style="font-size:0.84rem;"><input id="acc-cash" type="checkbox" /> ${isAr ? 'حساب خزينة أو بنك' : 'Cash / Bank Account'}</label>
            </div>
            <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:14px;">
              <button type="button" class="aw-btn aw-btn-outline" onclick="closeAwadenoModal()">${t('cancelBtn')}</button>
@@ -3256,25 +3639,38 @@ ${insights.map((ins) => `${ins.icon} **${ins.title}:** ${ins.detail}`).join('\n'
        </div>
      `;
    };
-   
+
    window.submitAddAccountModal = function () {
      const code = $('acc-code').value.trim();
      const name_ar = $('acc-ar').value.trim();
-     if (!code || !name_ar) return alert('يرجى إدخال الكود والاسم.');
-     const isCash = $('acc-cash').checked;
+     if (!code || !name_ar) return alert(AWADENO.lang === 'ar' ? 'يرجى إدخال كود الحساب واسمه.' : 'Please enter account code and name.');
+     if (AWADENO.accounts.some((a) => String(a.code).toLowerCase() === code.toLowerCase())) {
+       return alert(AWADENO.lang === 'ar' ? 'كود الحساب موجود بالفعل، اختر كودًا آخر.' : 'Account code already exists.');
+     }
+     const parentCode = $('acc-parent').value.trim();
+     const parentAcc = parentCode ? AWADENO.accounts.find((a) => String(a.code) === parentCode) : null;
+     const billingMode = $('acc-mode').value;
+     const isCash = $('acc-cash').checked || billingMode === 'CASH';
+     const openBal = Number($('acc-open').value || 0);
+
      AWADENO.accounts.push({
-       code, name_ar, name_en: $('acc-en').value.trim() || name_ar,
-       category: $('acc-cat').value,
+       code,
+       name_ar,
+       name_en: $('acc-en').value.trim() || name_ar,
+       category: parentAcc ? parentAcc.category : $('acc-cat').value,
+       sub_category: parentAcc ? parentAcc.sub_category : 'CURRENT_ASSET',
        cash_flow_type: isCash ? 'CASH' : 'OPERATING',
-       normal_balance: $('acc-norm').value,
-       opening_balance: 0,
-       is_cash_bank: isCash
+       normal_balance: parentAcc ? parentAcc.normal_balance : $('acc-norm').value,
+       opening_balance: openBal,
+       is_cash_bank: isCash,
+       parentCode,
+       billingMode
      });
      persistAllData();
      closeAwadenoModal();
      renderApp();
    };
-   
+
    window.openAddPartnerModal = function () {
      const root = ensureModalContainer();
      root.innerHTML = `
@@ -3364,6 +3760,10 @@ ${insights.map((ins) => `${ins.icon} **${ins.title}:** ${ins.detail}`).join('\n'
            <div style="display:grid;gap:10px;">
              <select id="doc-type" class="aw-input">${types.map((tp) => `<option value="${tp.code}" ${existing?.type === tp.code ? 'selected' : ''}>${tp.label}</option>`).join('')}</select>
              <input id="doc-date" type="date" class="aw-input" value="${existing ? existing.date : new Date().toISOString().slice(0, 10)}" />
+             <select id="doc-partner" class="aw-input">
+               <option value="">${AWADENO.lang === 'ar' ? (isSales ? '— اختر العميل (اختياري) —' : '— اختر المورد (اختياري) —') : '— Select Partner (Optional) —'}</option>
+               ${AWADENO.entities.filter((e) => e.type === (isSales ? 'CUSTOMER' : 'SUPPLIER')).map((p) => `<option value="${p.id}" ${existing?.entityId === p.id ? 'selected' : ''}>${escHtml(p.code)} — ${escHtml(p.name)}</option>`).join('')}
+             </select>
              <select id="doc-wh" class="aw-input">${AWADENO.warehouses.map((w) => `<option value="${w.id}" ${existing?.warehouseId === w.id ? 'selected' : ''}>${w.code} — ${escHtml(w.name)}</option>`).join('')}</select>
              <select id="doc-item" class="aw-input">${AWADENO.items.map((it) => `<option value="${it.id}" ${existing?.itemId === it.id ? 'selected' : ''}>${it.code} — ${escHtml(it.name)}</option>`).join('')}</select>
              <input id="doc-qty" type="number" step="0.01" class="aw-input" value="${existing ? existing.qty : ''}" placeholder="${AWADENO.lang === 'ar' ? 'الكمية' : 'Qty'}" />
@@ -3384,6 +3784,7 @@ ${insights.map((ins) => `${ins.icon} **${ins.title}:** ${ins.detail}`).join('\n'
        id: editId || null,
        type: $('doc-type').value,
        date: $('doc-date').value,
+       entityId: $('doc-partner') ? $('doc-partner').value : '',
        warehouseId: $('doc-wh').value,
        itemId: $('doc-item').value,
        qty: Number($('doc-qty').value),
@@ -3539,34 +3940,58 @@ ${insights.map((ins) => `${ins.icon} **${ins.title}:** ${ins.detail}`).join('\n'
    
    const ROLE_TEMPLATES = {
      ADMIN: {
-       label_ar: 'مدير النظام (صلاحيات كاملة)',
-       label_en: 'System Admin (Full Control)',
-       modules: ['dashboard', 'ai_copilot', 'accounts', 'treasury', 'sales', 'purchases', 'inventory', 'partners', 'tax', 'reports', 'settings', 'permissions'],
-       actions: { create: true, edit: true, delete: true, approve: true, sync: true, export: true, audit_view: true, settings_manage: true }
+       label_ar: 'مدير النظام (صلاحيات كاملة لكل الأنشطة)',
+       label_en: 'System Admin (All Sectors)',
+       modules: ['dashboard', 'ai_copilot', 'accounts', 'treasury', 'sales', 'purchases', 'inventory', 'manufacturing', 'hospitals', 'pharmacies', 'shops', 'malls', 'partners', 'tax', 'reports', 'settings', 'permissions'],
+       actions: {
+         create: true, edit: true, delete: true, approve: true, sync: true, export: true, audit_view: true, settings_manage: true,
+         mfg_manage: true, hospital_manage: true, pharmacy_manage: true, shop_manage: true, mall_manage: true, print: true
+       }
      },
      ACCOUNTANT: {
        label_ar: 'محاسب عام / رئيس حسابات',
        label_en: 'General / Chief Accountant',
-       modules: ['dashboard', 'ai_copilot', 'accounts', 'treasury', 'sales', 'purchases', 'inventory', 'partners', 'tax', 'reports'],
-       actions: { create: true, edit: true, delete: false, approve: true, sync: true, export: true, audit_view: true, settings_manage: false }
+       modules: ['dashboard', 'ai_copilot', 'accounts', 'treasury', 'sales', 'purchases', 'inventory', 'manufacturing', 'hospitals', 'pharmacies', 'shops', 'malls', 'partners', 'tax', 'reports'],
+       actions: {
+         create: true, edit: true, delete: false, approve: true, sync: true, export: true, audit_view: true, settings_manage: false,
+         mfg_manage: true, hospital_manage: true, pharmacy_manage: true, shop_manage: true, mall_manage: true, print: true
+       }
      },
      TREASURY: {
        label_ar: 'مسؤول خزينة وبنوك',
        label_en: 'Treasury & Cash Officer',
        modules: ['dashboard', 'ai_copilot', 'treasury', 'accounts', 'reports'],
-       actions: { create: true, edit: true, delete: false, approve: false, sync: false, export: true, audit_view: false, settings_manage: false }
+       actions: {
+         create: true, edit: true, delete: false, approve: false, sync: false, export: true, audit_view: false, settings_manage: false,
+         mfg_manage: false, hospital_manage: false, pharmacy_manage: false, shop_manage: false, mall_manage: false, print: true
+       }
      },
      COMMERCIAL: {
-       label_ar: 'مسؤول مبيعات ومشتريات ومخازن',
-       label_en: 'Sales, Purchases & Stock Officer',
-       modules: ['dashboard', 'ai_copilot', 'sales', 'purchases', 'inventory', 'partners', 'reports'],
-       actions: { create: true, edit: true, delete: false, approve: false, sync: false, export: true, audit_view: false, settings_manage: false }
+       label_ar: 'مسؤول مبيعات ومخازن ومحلات ومعارض',
+       label_en: 'Commercial, Stock, Shops & Malls Officer',
+       modules: ['dashboard', 'ai_copilot', 'sales', 'purchases', 'inventory', 'manufacturing', 'shops', 'malls', 'partners', 'reports'],
+       actions: {
+         create: true, edit: true, delete: false, approve: false, sync: false, export: true, audit_view: false, settings_manage: false,
+         mfg_manage: true, hospital_manage: false, pharmacy_manage: false, shop_manage: true, mall_manage: true
+       }
+     },
+     MEDICAL_PHARMA: {
+       label_ar: 'مسؤول مستشفيات وصيدليات',
+       label_en: 'Hospital & Pharmacy Officer',
+       modules: ['dashboard', 'hospitals', 'pharmacies', 'inventory', 'reports'],
+       actions: {
+         create: true, edit: true, delete: false, approve: true, sync: false, export: true, audit_view: false, settings_manage: false,
+         mfg_manage: false, hospital_manage: true, pharmacy_manage: true, shop_manage: false, mall_manage: false
+       }
      },
      VIEWER: {
        label_ar: 'مراجع / عرض فقط',
        label_en: 'Viewer (Read-Only)',
        modules: ['dashboard', 'ai_copilot', 'accounts', 'treasury', 'sales', 'purchases', 'inventory', 'partners', 'tax', 'reports'],
-       actions: { create: false, edit: false, delete: false, approve: false, sync: false, export: true, audit_view: false, settings_manage: false }
+       actions: {
+         create: false, edit: false, delete: false, approve: false, sync: false, export: true, audit_view: false, settings_manage: false,
+         mfg_manage: false, hospital_manage: false, pharmacy_manage: false, shop_manage: false, mall_manage: false, print: true
+       }
      }
    };
    
@@ -3602,7 +4027,7 @@ ${insights.map((ins) => `${ins.icon} **${ins.title}:** ${ins.detail}`).join('\n'
    
    function loadSystemUsers() {
      const saved = safeGetStorage(STORAGE_KEYS.users, null);
-     AWADENO.systemUsers = Array.isArray(saved) && saved.length ? saved : structuredClone(DEFAULT_SYSTEM_USERS);
+     AWADENO.systemUsers = Array.isArray(saved) && saved.length ? saved : deepClone(DEFAULT_SYSTEM_USERS);
      const savedAudit = safeGetStorage(STORAGE_KEYS.audit, []);
      AWADENO.roleAuditLog = Array.isArray(savedAudit) ? savedAudit : [];
    }
@@ -3766,6 +4191,12 @@ ${insights.map((ins) => `${ins.icon} **${ins.title}:** ${ins.detail}`).join('\n'
                  <label><input id="act-export" type="checkbox" ${currentActs.export ? 'checked' : ''} /> ${AWADENO.lang === 'ar' ? 'تصدير تقارير' : 'Export'}</label>
                  <label><input id="act-audit" type="checkbox" ${currentActs.audit_view ? 'checked' : ''} /> ${AWADENO.lang === 'ar' ? 'عرض سجل التدقيق' : 'Audit Log'}</label>
                  <label><input id="act-settings" type="checkbox" ${currentActs.settings_manage ? 'checked' : ''} /> ${AWADENO.lang === 'ar' ? 'إدارة الإعدادات' : 'Settings'}</label>
+                 <label><input id="act-mfg" type="checkbox" ${currentActs.mfg_manage ? 'checked' : ''} /> ${AWADENO.lang === 'ar' ? 'إدارة التصنيع والإنتاج' : 'Manufacturing'}</label>
+                 <label><input id="act-hosp" type="checkbox" ${currentActs.hospital_manage ? 'checked' : ''} /> ${AWADENO.lang === 'ar' ? 'إدارة المستشفيات' : 'Hospitals'}</label>
+                 <label><input id="act-pharm" type="checkbox" ${currentActs.pharmacy_manage ? 'checked' : ''} /> ${AWADENO.lang === 'ar' ? 'إدارة الصيدليات' : 'Pharmacies'}</label>
+                 <label><input id="act-shop" type="checkbox" ${currentActs.shop_manage ? 'checked' : ''} /> ${AWADENO.lang === 'ar' ? 'إدارة المحلات' : 'Shops'}</label>
+                 <label><input id="act-mall" type="checkbox" ${currentActs.mall_manage ? 'checked' : ''} /> ${AWADENO.lang === 'ar' ? 'إدارة المعارض والمولات' : 'Malls'}</label>
+                 <label><input id="act-print" type="checkbox" ${currentActs.print !== false ? 'checked' : ''} /> ${AWADENO.lang === 'ar' ? 'طباعة التقارير والوثائق' : 'Print'}</label>
                </div>
              </div>
    
@@ -3804,7 +4235,13 @@ ${insights.map((ins) => `${ins.icon} **${ins.title}:** ${ins.detail}`).join('\n'
          sync: $('act-sync').checked,
          export: $('act-export').checked,
          audit_view: $('act-audit').checked,
-         settings_manage: $('act-settings').checked
+         settings_manage: $('act-settings').checked,
+         mfg_manage: $('act-mfg').checked,
+         hospital_manage: $('act-hosp').checked,
+         pharmacy_manage: $('act-pharm').checked,
+         shop_manage: $('act-shop').checked,
+         mall_manage: $('act-mall').checked,
+         print: $('act-print').checked
        }
      });
      if (ok) closeAwadenoModal();
@@ -3855,6 +4292,12 @@ ${insights.map((ins) => `${ins.icon} **${ins.title}:** ${ins.detail}`).join('\n'
                  if (u.actions?.export) acts.push(AWADENO.lang === 'ar' ? 'تصدير' : 'Export');
                  if (u.actions?.audit_view) acts.push(AWADENO.lang === 'ar' ? 'تدقيق' : 'Audit');
                  if (u.actions?.settings_manage) acts.push(AWADENO.lang === 'ar' ? 'إعدادات' : 'Settings');
+                 if (u.actions?.mfg_manage) acts.push(AWADENO.lang === 'ar' ? 'تصنيع' : 'Manufacturing');
+                 if (u.actions?.hospital_manage) acts.push(AWADENO.lang === 'ar' ? 'مستشفيات' : 'Hospitals');
+                 if (u.actions?.pharmacy_manage) acts.push(AWADENO.lang === 'ar' ? 'صيدليات' : 'Pharmacies');
+                 if (u.actions?.shop_manage) acts.push(AWADENO.lang === 'ar' ? 'محلات' : 'Shops');
+                 if (u.actions?.mall_manage) acts.push(AWADENO.lang === 'ar' ? 'معارض ومولات' : 'Malls');
+                 if (u.actions?.print !== false) acts.push(AWADENO.lang === 'ar' ? 'طباعة' : 'Print');
                  return `
                    <tr>
                      <td><strong>${escHtml(u.name)}</strong></td>
@@ -3946,6 +4389,1346 @@ ${insights.map((ins) => `${ins.icon} **${ins.title}:** ${ins.detail}`).join('\n'
      `;
    }
    
+
+   /* =========================================================
+      MANUFACTURING & PRODUCTION MODULE (BOM + WORK ORDERS + GL)
+      ========================================================= */
+
+   window.saveBomDefinition = function ({ id = null, code = '', name = '', finishedItemId = '', outputQty = 1, laborCost = 0, overheadCost = 0, components = [] }) {
+     if (!guardAction('mfg_manage', 'إدارة قوائم المواد BOM')) return false;
+     if (!guardAction(id ? 'edit' : 'create', id ? 'تعديل قائمة مواد' : 'إضافة قائمة مواد')) return false;
+
+     const cleanCode = String(code || '').trim();
+     const cleanName = String(name || '').trim();
+     const outQty = Math.max(0.0001, Number(outputQty || 1));
+     const labCost = Math.max(0, Number(laborCost || 0));
+     const ovhCost = Math.max(0, Number(overheadCost || 0));
+     const validComps = (Array.isArray(components) ? components : [])
+       .map((c) => ({ itemId: String(c.itemId || '').trim(), qty: Math.max(0, Number(c.qty || 0)) }))
+       .filter((c) => c.itemId && c.qty > 0);
+
+     if (!cleanCode || !cleanName || !finishedItemId) {
+       alert(AWADENO.lang === 'ar' ? 'يرجى إدخال كود واسم قائمة المواد واختيار الصنف النهائي.' : 'Please enter BOM code, name, and finished item.');
+       return false;
+     }
+     if (!validComps.length) {
+       alert(AWADENO.lang === 'ar' ? 'يرجى إضافة خامة واحدة على الأقل بكمية أكبر من صفر.' : 'Please add at least one raw material component.');
+       return false;
+     }
+
+     const record = {
+       id: id || uid('BOM'),
+       code: cleanCode,
+       name: cleanName,
+       finishedItemId,
+       outputQty: outQty,
+       laborCost: Number(labCost.toFixed(2)),
+       overheadCost: Number(ovhCost.toFixed(2)),
+       components: validComps
+     };
+
+     const idx = AWADENO.manufacturing.boms.findIndex((b) => b.id === record.id);
+     if (idx >= 0) AWADENO.manufacturing.boms[idx] = record;
+     else AWADENO.manufacturing.boms.unshift(record);
+
+     persistAllData();
+     renderApp();
+     return true;
+   };
+
+   window.deleteBomDefinition = function (bomId) {
+     if (!guardAction('mfg_manage', 'إدارة التصنيع')) return;
+     if (!guardAction('delete', 'حذف قائمة مواد')) return;
+     if (AWADENO.manufacturing.workOrders.some((wo) => wo.bomId === bomId)) {
+       return alert(AWADENO.lang === 'ar' ? 'لا يمكن حذف قائمة مواد مرتبطة بأوامر إنتاج.' : 'Cannot delete BOM linked to existing work orders.');
+     }
+     if (!confirm(AWADENO.lang === 'ar' ? 'تأكيد حذف قائمة المواد؟' : 'Confirm deleting this BOM?')) return;
+     AWADENO.manufacturing.boms = AWADENO.manufacturing.boms.filter((b) => b.id !== bomId);
+     persistAllData();
+     renderApp();
+   };
+
+   window.executeWorkOrder = function ({ bomId = '', warehouseId = '', qty = 1, date = '', notes = '' }) {
+     if (!guardAction('mfg_manage', 'تنفيذ أوامر الإنتاج')) return false;
+     if (!guardAction('create', 'تسجيل أمر إنتاج')) return false;
+     if (!guardAction('approve', 'اعتماد وترحيل قيود التصنيع')) return false;
+
+     const bom = AWADENO.manufacturing.boms.find((b) => b.id === bomId);
+     if (!bom) {
+       alert(AWADENO.lang === 'ar' ? 'يرجى اختيار قائمة مواد (BOM) صحيحة.' : 'Please select a valid BOM.');
+       return false;
+     }
+
+     const prodQty = Number(qty || 0);
+     if (prodQty <= 0) {
+       alert(AWADENO.lang === 'ar' ? 'يرجى إدخال كمية إنتاج صحيحة أكبر من صفر.' : 'Please enter a positive production quantity.');
+       return false;
+     }
+
+     const whId = warehouseId || AWADENO.warehouses[0]?.id || 'WH-01';
+     const txDate = date || new Date().toISOString().slice(0, 10);
+     const factor = prodQty / Math.max(0.0001, Number(bom.outputQty || 1));
+
+     const { itemSummary } = computeStockSnapshot();
+
+     // Validate raw material stock availability before consuming
+     for (const comp of bom.components) {
+       const reqQty = Number((comp.qty * factor).toFixed(4));
+       const avail = Number(itemSummary[comp.itemId]?.qty || 0);
+       if (avail < reqQty) {
+         const compItem = AWADENO.items.find((i) => i.id === comp.itemId);
+         alert(AWADENO.lang === 'ar'
+           ? `رصيد الخامة (${compItem?.name || comp.itemId}) غير كافٍ: المطلوب ${fmtNum(reqQty, 2)} والمتاح ${fmtNum(avail, 2)}.`
+           : `Insufficient stock for ${compItem?.name || comp.itemId}: required ${fmtNum(reqQty, 2)}, available ${fmtNum(avail, 2)}.`);
+         return false;
+       }
+     }
+
+     const woId = uid('WO');
+     const woNo = `WO-${String(AWADENO.manufacturing.workOrders.length + 1).padStart(5, '0')}`;
+     let rawMaterialsTotalCost = 0;
+
+     // 1. Issue raw materials from inventory (OUT)
+     bom.components.forEach((comp, idx) => {
+       const reqQty = Number((comp.qty * factor).toFixed(4));
+       const unitCost = Number(itemSummary[comp.itemId]?.avgCost || 0);
+       const lineCost = Number((reqQty * unitCost).toFixed(2));
+       rawMaterialsTotalCost += lineCost;
+
+       AWADENO.transactions.unshift({
+         id: `${woId}-RM-${idx + 1}`,
+         docNo: woNo,
+         type: 'OUT',
+         domain: 'INVENTORY',
+         date: txDate,
+         warehouseId: whId,
+         itemId: comp.itemId,
+         entityId: '',
+         qty: reqQty,
+         unitPrice: unitCost,
+         discount: 0,
+         vatRate: 0,
+         whtRate: 0,
+         subtotal: lineCost,
+         vatAmount: 0,
+         whtAmount: 0,
+         grandTotal: lineCost,
+         notes: notes || `صرف خامات لأمر إنتاج ${woNo} (${bom.code})`
+       });
+     });
+
+     const laborTotal = Number((Number(bom.laborCost || 0) * factor).toFixed(2));
+     const overheadTotal = Number((Number(bom.overheadCost || 0) * factor).toFixed(2));
+     const totalManufacturingCost = Number((rawMaterialsTotalCost + laborTotal + overheadTotal).toFixed(2));
+     const finishedUnitCost = Number((totalManufacturingCost / prodQty).toFixed(VALUATION_POLICY.costDecimals));
+
+     // 2. Receive finished goods into inventory (IN)
+     AWADENO.transactions.unshift({
+       id: `${woId}-FG`,
+       docNo: woNo,
+       type: 'IN',
+       domain: 'INVENTORY',
+       date: txDate,
+       warehouseId: whId,
+       itemId: bom.finishedItemId,
+       entityId: '',
+       qty: prodQty,
+       unitPrice: finishedUnitCost,
+       discount: 0,
+       vatRate: 0,
+       whtRate: 0,
+       subtotal: totalManufacturingCost,
+       vatAmount: 0,
+       whtAmount: 0,
+       grandTotal: totalManufacturingCost,
+       notes: notes || `إضافة إنتاج تام لأمر إنتاج ${woNo} (${bom.name})`
+     });
+
+     // 3. Post balanced IFRS Journal Entry for Manufacturing
+     // Dr Inventory (1104) = Total Manufacturing Cost
+     // Cr Inventory Raw Materials (1104) = rawMaterialsTotalCost
+     // Cr General/Admin or Direct Labor/Overhead (5103) = laborTotal + overheadTotal
+     const jeLines = [];
+     if (totalManufacturingCost > 0) {
+       jeLines.push({ accountCode: '1104', debit: totalManufacturingCost, credit: 0, memo: `تكلفة إنتاج تام ${woNo}` });
+     }
+     if (rawMaterialsTotalCost > 0) {
+       jeLines.push({ accountCode: '1104', debit: 0, credit: rawMaterialsTotalCost, memo: `منصرف خامات تصنيع ${woNo}` });
+     }
+     const convCost = Number((laborTotal + overheadTotal).toFixed(2));
+     if (convCost > 0) {
+       jeLines.push({ accountCode: '5103', debit: 0, credit: convCost, memo: `تحميل أجور وتكاليف صناعية غير مباشرة ${woNo}` });
+     }
+
+     if (jeLines.length >= 2) {
+       postJournalEntry({
+         sourceId: woId,
+         sourceType: 'MANUFACTURING_WO',
+         date: txDate,
+         reference: woNo,
+         description: `أمر إنتاج ${woNo} — ${bom.name}`,
+         lines: jeLines
+       });
+     }
+
+     AWADENO.manufacturing.workOrders.unshift({
+       id: woId,
+       woNo,
+       bomId: bom.id,
+       bomName: bom.name,
+       finishedItemId: bom.finishedItemId,
+       warehouseId: whId,
+       date: txDate,
+       qty: prodQty,
+       rawMaterialsCost: Number(rawMaterialsTotalCost.toFixed(2)),
+       laborCost: laborTotal,
+       overheadCost: overheadTotal,
+       totalCost: totalManufacturingCost,
+       unitCost: finishedUnitCost,
+       notes
+     });
+
+     persistAllData();
+     renderApp();
+     return true;
+   };
+
+   window.deleteWorkOrder = function (woId) {
+     if (!guardAction('mfg_manage', 'إدارة التصنيع')) return;
+     if (!guardAction('delete', 'حذف أمر إنتاج')) return;
+     if (!confirm(AWADENO.lang === 'ar' ? 'تأكيد حذف أمر الإنتاج وعكس حركاته المخزنية والقيد المحاسبي؟' : 'Confirm deleting Work Order and reversing stock & GL entries?')) return;
+
+     AWADENO.manufacturing.workOrders = AWADENO.manufacturing.workOrders.filter((w) => w.id !== woId);
+     AWADENO.transactions = AWADENO.transactions.filter((tx) => !String(tx.id).startsWith(`${woId}-`));
+     deleteJournalBySource(woId);
+     persistAllData();
+     renderApp();
+   };
+
+   window.openBomModal = function (editId = null) {
+     if (!guardAction('mfg_manage', 'إدارة قوائم المواد BOM')) return;
+     if (AWADENO.items.length < 2) {
+       return alert(AWADENO.lang === 'ar' ? 'يرجى تكويد صنفين على الأقل (خامة وصنف نهائي) من بند الأصناف أولاً.' : 'Please code at least two items (raw material and finished product) first.');
+     }
+     const existing = editId ? AWADENO.manufacturing.boms.find((b) => b.id === editId) : null;
+     const firstComp = existing?.components?.[0] || { itemId: AWADENO.items[0]?.id || '', qty: 1 };
+     const secondComp = existing?.components?.[1] || { itemId: '', qty: 0 };
+
+     const itemOpts = (selectedId) => AWADENO.items
+       .map((it) => `<option value="${it.id}" ${String(selectedId) === String(it.id) ? 'selected' : ''}>${escHtml(it.code)} — ${escHtml(it.name)}</option>`)
+       .join('');
+
+     const root = ensureModalContainer();
+     root.innerHTML = `
+       <div style="position:fixed;inset:0;background:rgba(0,0,0,0.65);display:flex;align-items:center;justify-content:center;z-index:9999;padding:14px;">
+         <div class="aw-card" style="width:100%;max-width:520px;max-height:90vh;overflow-y:auto;padding:20px;">
+           <h3 style="margin:0 0 12px 0;">🏭 ${existing ? (AWADENO.lang === 'ar' ? 'تعديل قائمة مواد (BOM)' : 'Edit BOM') : (AWADENO.lang === 'ar' ? 'إضافة قائمة مواد جديدة (BOM)' : 'New Bill of Materials')}</h3>
+           <div style="display:grid;gap:10px;">
+             <input id="bom-code" class="aw-input" value="${existing ? escHtml(existing.code) : ''}" placeholder="${AWADENO.lang === 'ar' ? 'كود القائمة (مثال: BOM-01)' : 'BOM Code'}" />
+             <input id="bom-name" class="aw-input" value="${existing ? escHtml(existing.name) : ''}" placeholder="${AWADENO.lang === 'ar' ? 'اسم وصفة/قائمة التصنيع' : 'BOM Name'}" />
+             <div>
+               <label style="display:block;font-size:0.8rem;margin-bottom:4px;">${AWADENO.lang === 'ar' ? 'المنتج النهائي:' : 'Finished Good:'}</label>
+               <select id="bom-fg" class="aw-input">${itemOpts(existing?.finishedItemId || AWADENO.items[0]?.id)}</select>
+             </div>
+             <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px;">
+               <div>
+                 <label style="display:block;font-size:0.76rem;margin-bottom:4px;">${AWADENO.lang === 'ar' ? 'كمية المخرجات:' : 'Output Qty:'}</label>
+                 <input id="bom-out-qty" type="number" step="0.01" class="aw-input" value="${existing ? existing.outputQty : 1}" />
+               </div>
+               <div>
+                 <label style="display:block;font-size:0.76rem;margin-bottom:4px;">${AWADENO.lang === 'ar' ? 'أجور مباشرة:' : 'Direct Labor:'}</label>
+                 <input id="bom-labor" type="number" step="0.01" class="aw-input" value="${existing ? existing.laborCost : 0}" />
+               </div>
+               <div>
+                 <label style="display:block;font-size:0.76rem;margin-bottom:4px;">${AWADENO.lang === 'ar' ? 'تكاليف غير مباشرة:' : 'Overhead:'}</label>
+                 <input id="bom-ovh" type="number" step="0.01" class="aw-input" value="${existing ? existing.overheadCost : 0}" />
+               </div>
+             </div>
+             <div style="border:1px solid var(--border);border-radius:8px;padding:10px;display:grid;gap:8px;">
+               <strong style="font-size:0.82rem;">${AWADENO.lang === 'ar' ? 'المواد الخام الداخلة في التصنيع:' : 'Raw Material Components:'}</strong>
+               <div style="display:grid;grid-template-columns:2fr 1fr;gap:8px;">
+                 <select id="bom-rm1-item" class="aw-input">${itemOpts(firstComp.itemId)}</select>
+                 <input id="bom-rm1-qty" type="number" step="0.01" class="aw-input" value="${firstComp.qty}" placeholder="${AWADENO.lang === 'ar' ? 'كمية الخامة 1' : 'Qty 1'}" />
+               </div>
+               <div style="display:grid;grid-template-columns:2fr 1fr;gap:8px;">
+                 <select id="bom-rm2-item" class="aw-input">
+                   <option value="">${AWADENO.lang === 'ar' ? '— خامة إضافية اختيارية —' : '— Optional Raw Material —'}</option>
+                   ${itemOpts(secondComp.itemId)}
+                 </select>
+                 <input id="bom-rm2-qty" type="number" step="0.01" class="aw-input" value="${secondComp.qty || ''}" placeholder="${AWADENO.lang === 'ar' ? 'كمية الخامة 2' : 'Qty 2'}" />
+               </div>
+             </div>
+           </div>
+           <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:14px;">
+             <button type="button" class="aw-btn aw-btn-outline" onclick="closeAwadenoModal()">${t('cancelBtn')}</button>
+             <button type="button" class="aw-btn aw-btn-primary" onclick="submitBomModal('${editId || ''}')">${t('saveBtn')}</button>
+           </div>
+         </div>
+       </div>
+     `;
+   };
+
+   window.submitBomModal = function (editId) {
+     const comps = [];
+     const rm1Id = $('bom-rm1-item').value;
+     const rm1Qty = Number($('bom-rm1-qty').value || 0);
+     if (rm1Id && rm1Qty > 0) comps.push({ itemId: rm1Id, qty: rm1Qty });
+
+     const rm2Id = $('bom-rm2-item').value;
+     const rm2Qty = Number($('bom-rm2-qty').value || 0);
+     if (rm2Id && rm2Qty > 0) comps.push({ itemId: rm2Id, qty: rm2Qty });
+
+     const ok = window.saveBomDefinition({
+       id: editId || null,
+       code: $('bom-code').value,
+       name: $('bom-name').value,
+       finishedItemId: $('bom-fg').value,
+       outputQty: Number($('bom-out-qty').value || 1),
+       laborCost: Number($('bom-labor').value || 0),
+       overheadCost: Number($('bom-ovh').value || 0),
+       components: comps
+     });
+     if (ok) closeAwadenoModal();
+   };
+
+   window.openWorkOrderModal = function () {
+     if (!guardAction('mfg_manage', 'تنفيذ أوامر الإنتاج')) return;
+     if (!AWADENO.manufacturing.boms.length) {
+       return alert(AWADENO.lang === 'ar' ? 'يرجى إنشاء قائمة مواد (BOM) أولاً.' : 'Please create a BOM first.');
+     }
+     const root = ensureModalContainer();
+     root.innerHTML = `
+       <div style="position:fixed;inset:0;background:rgba(0,0,0,0.65);display:flex;align-items:center;justify-content:center;z-index:9999;padding:14px;">
+         <div class="aw-card" style="width:100%;max-width:450px;padding:18px;">
+           <h3 style="margin:0 0 12px 0;">⚙️ ${AWADENO.lang === 'ar' ? 'تشغيل أمر إنتاج جديد' : 'Run Production Work Order'}</h3>
+           <div style="display:grid;gap:10px;">
+             <div>
+               <label style="display:block;font-size:0.8rem;margin-bottom:4px;">${AWADENO.lang === 'ar' ? 'قائمة المواد (BOM):' : 'BOM:'}</label>
+               <select id="wo-bom" class="aw-input">
+                 ${AWADENO.manufacturing.boms.map((b) => `<option value="${b.id}">${escHtml(b.code)} — ${escHtml(b.name)}</option>`).join('')}
+               </select>
+             </div>
+             <div>
+               <label style="display:block;font-size:0.8rem;margin-bottom:4px;">${AWADENO.lang === 'ar' ? 'المخزن:' : 'Warehouse:'}</label>
+               <select id="wo-wh" class="aw-input">
+                 ${AWADENO.warehouses.map((w) => `<option value="${w.id}">${escHtml(w.code)} — ${escHtml(w.name)}</option>`).join('')}
+               </select>
+             </div>
+             <input id="wo-date" type="date" class="aw-input" value="${new Date().toISOString().slice(0, 10)}" />
+             <input id="wo-qty" type="number" step="0.01" class="aw-input" placeholder="${AWADENO.lang === 'ar' ? 'الكمية المطلوب تصنيعها' : 'Production Qty'}" />
+             <input id="wo-notes" type="text" class="aw-input" placeholder="${AWADENO.lang === 'ar' ? 'ملاحظات أمر الإنتاج' : 'Notes'}" />
+           </div>
+           <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:14px;">
+             <button type="button" class="aw-btn aw-btn-outline" onclick="closeAwadenoModal()">${t('cancelBtn')}</button>
+             <button type="button" class="aw-btn aw-btn-primary" onclick="submitWorkOrderModal()">${t('saveBtn')}</button>
+           </div>
+         </div>
+       </div>
+     `;
+   };
+
+   window.submitWorkOrderModal = function () {
+     const ok = window.executeWorkOrder({
+       bomId: $('wo-bom').value,
+       warehouseId: $('wo-wh').value,
+       date: $('wo-date').value,
+       qty: Number($('wo-qty').value || 0),
+       notes: $('wo-notes').value
+     });
+     if (ok) closeAwadenoModal();
+   };
+
+
+   /* =========================================================
+      MULTI-SECTOR OPERATIONS ENGINE (HOSPITALS, PHARMACIES, SHOPS, MALLS)
+      ========================================================= */
+
+   const SECTOR_CONFIG = {
+     hospitals: {
+       permKey: 'hospital_manage',
+       icon: '🏥',
+       titleAr: 'نظام المستشفيات والعيادات الطبية',
+       titleEn: 'Hospitals & Clinics Management',
+       descAr: 'تسجيل الكشوفات والخدمات الطبية والإقامة والعمليات وترحيل إيراداتها ومحاسبتها تلقائيًا',
+       descEn: 'Record medical services, clinics, inpatient & procedures with automatic GL posting',
+       docPrefix: 'HSP',
+       sourceType: 'HOSPITAL_BILL',
+       debitCode: '1103',
+       creditCode: '4101',
+       refLabelAr: 'اسم المريض / القسم الطبي',
+       refLabelEn: 'Patient / Medical Dept',
+       svcLabelAr: 'نوع الخدمة الطبية (كشف / عملية / إقامة)',
+       svcLabelEn: 'Medical Service Type',
+       listKey: 'hospitals'
+     },
+     pharmacies: {
+       permKey: 'pharmacy_manage',
+       icon: '💊',
+       titleAr: 'نظام الصيدليات وصرف الأدوية',
+       titleEn: 'Pharmacies & Medicine Dispensing',
+       descAr: 'إدارة مبيعات الأدوية والوصفات الطبية ورقابة التشغيلة/الصلاحية مع ترحيل الإيرادات والقيود',
+       descEn: 'Manage medicine sales, prescriptions, batch/expiry tracking & automatic GL entries',
+       docPrefix: 'PHR',
+       sourceType: 'PHARMACY_SALE',
+       debitCode: '1101',
+       creditCode: '4101',
+       refLabelAr: 'رقم الوصفة / رقم التشغيلة (Batch)',
+       refLabelEn: 'Prescription / Batch #',
+       svcLabelAr: 'الصنف الدوائي / الوصفة',
+       svcLabelEn: 'Medicine / Prescription',
+       listKey: 'pharmacies'
+     },
+     shops: {
+       permKey: 'shop_manage',
+       icon: '🏪',
+       titleAr: 'نظام المحلات التجارية ونقاط البيع',
+       titleEn: 'Retail Shops & POS Operations',
+       descAr: 'تسجيل فواتير وحركات البيع اليومية للمحلات التجارية مع ترحيل القيد المحاسبي تلقائيًا',
+       descEn: 'Record daily retail shop sales & transactions with automatic accounting posting',
+       docPrefix: 'SHP',
+       sourceType: 'SHOP_SALE',
+       debitCode: '1101',
+       creditCode: '4101',
+       refLabelAr: 'رقم الفاتورة / الكاشير / العميل',
+       refLabelEn: 'Invoice / Cashier / Customer',
+       svcLabelAr: 'البيان / الصنف المباع',
+       svcLabelEn: 'Item / Sales Description',
+       listKey: 'shops'
+     },
+     malls: {
+       permKey: 'mall_manage',
+       icon: '🏬',
+       titleAr: 'نظام المعارض والمولات التجارية',
+       titleEn: 'Exhibitions & Commercial Malls',
+       descAr: 'إدارة وحدات وأجنحة المعارض والمولات، عقود الإيجار والخدمات والصيانة، والترحيل المحاسبي',
+       descEn: 'Manage mall/exhibition units, lease contracts, service charges & automatic GL entries',
+       docPrefix: 'MLL',
+       sourceType: 'MALL_LEASE',
+       debitCode: '1103',
+       creditCode: '4104',
+       refLabelAr: 'كود الوحدة / اسم المستأجر أو العارض',
+       refLabelEn: 'Unit Code / Tenant / Exhibitor',
+       svcLabelAr: 'نوع المطالبة (إيجار / صيانة / خدمات معرض)',
+       svcLabelEn: 'Charge Type (Rent / Maintenance / Booth)',
+       listKey: 'malls'
+     }
+   };
+
+   window.saveSectorRecord = function (sectorKey, { id = null, date = '', reference = '', serviceName = '', amount = 0, notes = '' }) {
+     const cfg = SECTOR_CONFIG[sectorKey];
+     if (!cfg) return false;
+     if (!guardAction(cfg.permKey, `صلاحية ${cfg.titleAr}`)) return false;
+     if (!guardAction(id ? 'edit' : 'create', id ? 'تعديل حركة نشاط' : 'تسجيل حركة نشاط')) return false;
+     if (!guardAction('approve', 'اعتماد وترحيل القيد المحاسبي')) return false;
+
+     const cleanRef = String(reference || '').trim();
+     const cleanSvc = String(serviceName || '').trim();
+     const val = Number(amount || 0);
+     const txDate = date || new Date().toISOString().slice(0, 10);
+
+     if (!cleanRef || !cleanSvc || val <= 0) {
+       alert(AWADENO.lang === 'ar' ? 'يرجى إدخال المرجع والبيان ومبلغ صحيح أكبر من صفر.' : 'Please enter reference, description, and valid amount > 0.');
+       return false;
+     }
+
+     const list = AWADENO.sectors[cfg.listKey] || [];
+     const existingIdx = id ? list.findIndex((r) => r.id === id) : -1;
+     const recId = existingIdx >= 0 ? list[existingIdx].id : uid(cfg.docPrefix);
+     const docNo = existingIdx >= 0
+       ? list[existingIdx].docNo
+       : `${cfg.docPrefix}-${String(list.length + 1).padStart(5, '0')}`;
+
+     const activeSubCat = AWADENO.sectors?.subTabs?.[sectorKey] || '';
+     const record = {
+       id: recId,
+       docNo,
+       sector: sectorKey,
+       subCategory: activeSubCat,
+       date: txDate,
+       reference: cleanRef,
+       serviceName: cleanSvc,
+       amount: Number(val.toFixed(2)),
+       notes: String(notes || '').trim()
+     };
+
+     if (existingIdx >= 0) list[existingIdx] = record;
+     else list.unshift(record);
+     AWADENO.sectors[cfg.listKey] = list;
+
+     const desc = `${cfg.titleAr} — ${docNo} (${cleanRef} | ${cleanSvc})`;
+     postJournalEntry({
+       sourceId: recId,
+       sourceType: cfg.sourceType,
+       date: txDate,
+       reference: docNo,
+       description: desc,
+       lines: [
+         { accountCode: cfg.debitCode, debit: record.amount, credit: 0, memo: desc },
+         { accountCode: cfg.creditCode, debit: 0, credit: record.amount, memo: desc }
+       ]
+     });
+
+     persistAllData();
+     renderApp();
+     return true;
+   };
+
+   window.deleteSectorRecord = function (sectorKey, recId) {
+     const cfg = SECTOR_CONFIG[sectorKey];
+     if (!cfg) return;
+     if (!guardAction(cfg.permKey, `صلاحية ${cfg.titleAr}`)) return;
+     if (!guardAction('delete', 'حذف سجل نشاط')) return;
+     if (!confirm(AWADENO.lang === 'ar' ? 'تأكيد حذف هذا السجل وعكس قيده المحاسبي؟' : 'Confirm deleting record and reversing GL entry?')) return;
+
+     AWADENO.sectors[cfg.listKey] = (AWADENO.sectors[cfg.listKey] || []).filter((r) => r.id !== recId);
+     deleteJournalBySource(recId);
+     persistAllData();
+     renderApp();
+   };
+
+   window.openSectorRecordModal = function (sectorKey, editId = null) {
+     const cfg = SECTOR_CONFIG[sectorKey];
+     if (!cfg) return;
+     if (!guardAction(cfg.permKey, `صلاحية ${cfg.titleAr}`)) return;
+     const isAr = AWADENO.lang === 'ar';
+     const list = AWADENO.sectors[cfg.listKey] || [];
+     const existing = editId ? list.find((r) => r.id === editId) : null;
+
+     const root = ensureModalContainer();
+     root.innerHTML = `
+       <div style="position:fixed;inset:0;background:rgba(0,0,0,0.65);display:flex;align-items:center;justify-content:center;z-index:9999;padding:14px;">
+         <div class="aw-card" style="width:100%;max-width:460px;padding:18px;">
+           <h3 style="margin:0 0 12px 0;">${cfg.icon} ${isAr ? (existing ? 'تعديل حركة' : 'تسجيل حركة جديدة') : (existing ? 'Edit Record' : 'New Record')} — ${isAr ? cfg.titleAr : cfg.titleEn}</h3>
+           <div style="display:grid;gap:10px;">
+             <input id="sec-date" type="date" class="aw-input" value="${existing ? existing.date : new Date().toISOString().slice(0, 10)}" />
+             <input id="sec-ref" class="aw-input" value="${existing ? escHtml(existing.reference) : ''}" placeholder="${isAr ? cfg.refLabelAr : cfg.refLabelEn}" />
+             <input id="sec-svc" class="aw-input" value="${existing ? escHtml(existing.serviceName) : ''}" placeholder="${isAr ? cfg.svcLabelAr : cfg.svcLabelEn}" />
+             <input id="sec-amt" type="number" step="0.01" class="aw-input" value="${existing ? existing.amount : ''}" placeholder="${isAr ? 'القيمة المالية (EGP)' : 'Amount (EGP)'}" />
+             <input id="sec-notes" class="aw-input" value="${existing ? escHtml(existing.notes || '') : ''}" placeholder="${isAr ? 'ملاحظات إضافية' : 'Notes'}" />
+           </div>
+           <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:14px;">
+             <button type="button" class="aw-btn aw-btn-outline" onclick="closeAwadenoModal()">${t('cancelBtn')}</button>
+             <button type="button" class="aw-btn aw-btn-primary" onclick="submitSectorRecordModal('${sectorKey}', '${editId || ''}')">${t('saveBtn')}</button>
+           </div>
+         </div>
+       </div>
+     `;
+   };
+
+   window.submitSectorRecordModal = function (sectorKey, editId) {
+     const ok = window.saveSectorRecord(sectorKey, {
+       id: editId || null,
+       date: $('sec-date').value,
+       reference: $('sec-ref').value,
+       serviceName: $('sec-svc').value,
+       amount: Number($('sec-amt').value || 0),
+       notes: $('sec-notes').value
+     });
+     if (ok) closeAwadenoModal();
+   };
+
+   function renderSectorModuleView(sectorKey) {
+     const cfg = SECTOR_CONFIG[sectorKey];
+     if (!cfg) return '';
+     const isAr = AWADENO.lang === 'ar';
+     const canManage = hasActionPermission(cfg.permKey);
+     const canDel = hasActionPermission('delete');
+     const rows = AWADENO.sectors[cfg.listKey] || [];
+     const totalAmt = rows.reduce((s, r) => s + Number(r.amount || 0), 0);
+
+     return `
+       <div class="aw-card" style="padding:18px;margin-bottom:14px;border-inline-start:4px solid var(--accent);">
+         <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;">
+           <div>
+             <h2 style="margin:0 0 4px 0;">${cfg.icon} ${isAr ? cfg.titleAr : cfg.titleEn}</h2>
+             <p style="margin:0;opacity:0.75;font-size:0.84rem;">${isAr ? cfg.descAr : cfg.descEn}</p>
+           </div>
+           ${canManage ? `<button type="button" class="aw-btn aw-btn-primary" onclick="openSectorRecordModal('${sectorKey}')">➕ ${isAr ? 'تسجيل حركة جديدة' : 'New Entry'}</button>` : ''}
+         </div>
+
+         <div class="aw-kpi-grid" style="margin-top:14px;">
+           <div class="aw-kpi-card">
+             <div class="aw-kpi-label">${isAr ? 'عدد الحركات المسجلة' : 'Total Entries'}</div>
+             <div class="aw-kpi-val">${rows.length}</div>
+           </div>
+           <div class="aw-kpi-card">
+             <div class="aw-kpi-label">${isAr ? 'إجمالي قيمة النشاط' : 'Total Sector Volume'}</div>
+             <div class="aw-kpi-val" style="color:#10b981;">${fmtNum(totalAmt)} EGP</div>
+           </div>
+           <div class="aw-kpi-card">
+             <div class="aw-kpi-label">${isAr ? 'حالة الصلاحية لهذا النشاط' : 'Sector Permission'}</div>
+             <div class="aw-kpi-val" style="font-size:0.95rem;color:${canManage ? '#10b981' : '#ef4444'};">${canManage ? (isAr ? '✅ مصرح بالتشغيل' : '✅ Authorized') : (isAr ? '⛔ عرض فقط / غير مصرح' : '⛔ Restricted')}</div>
+           </div>
+         </div>
+       </div>
+
+       <div class="aw-card" style="padding:18px;overflow-x:auto;">
+         <h3 style="margin:0 0 12px 0;">📋 ${isAr ? 'سجل حركات النشاط والترحيل المحاسبي' : 'Sector Activity & GL Ledger'}</h3>
+         <table class="aw-table">
+           <thead>
+             <tr>
+               <th>${isAr ? 'رقم المستند' : 'Doc #'}</th>
+               <th>${isAr ? 'التاريخ' : 'Date'}</th>
+               <th>${isAr ? cfg.refLabelAr : cfg.refLabelEn}</th>
+               <th>${isAr ? cfg.svcLabelAr : cfg.svcLabelEn}</th>
+               <th>${isAr ? 'المبلغ' : 'Amount'}</th>
+               <th>${isAr ? 'إجراءات' : 'Actions'}</th>
+             </tr>
+           </thead>
+           <tbody>
+             ${rows.length === 0
+               ? `<tr><td colspan="6" style="text-align:center;opacity:0.7;">${isAr ? 'لا توجد حركات مسجلة لهذا النشاط بعد.' : 'No records found for this sector yet.'}</td></tr>`
+               : rows.map((r) => `
+                   <tr>
+                     <td><strong>${escHtml(r.docNo)}</strong></td>
+                     <td>${escHtml(r.date)}</td>
+                     <td>${escHtml(r.reference)}</td>
+                     <td>${escHtml(r.serviceName)}</td>
+                     <td style="font-weight:700;">${fmtNum(r.amount)} EGP</td>
+                     <td style="display:flex;gap:6px;">
+                       ${canManage ? `<button type="button" class="aw-btn-sm" onclick="openSectorRecordModal('${sectorKey}', '${r.id}')">${t('editBtn')}</button>` : ''}
+                       ${canManage && canDel ? `<button type="button" class="aw-btn-sm aw-btn-danger" onclick="deleteSectorRecord('${sectorKey}', '${r.id}')">${t('deleteBtn')}</button>` : ''}
+                     </td>
+                   </tr>
+                 `).join('')
+             }
+           </tbody>
+         </table>
+       </div>
+     `;
+   }
+
+   function renderManufacturingView() {
+     const isAr = AWADENO.lang === 'ar';
+     const sub = AWADENO.manufacturing.activeSubTab || 'boms';
+     const canMfg = hasActionPermission('mfg_manage');
+     const canDel = hasActionPermission('delete');
+
+     const getItemLabel = (id) => {
+       const it = AWADENO.items.find((x) => x.id === id);
+       return it ? `${it.code} — ${it.name}` : (id || '-');
+     };
+
+     return `
+       <div class="aw-card" style="padding:18px;margin-bottom:14px;border-inline-start:4px solid #f59e0b;">
+         <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;">
+           <div>
+             <h2 style="margin:0 0 4px 0;">🏭 ${isAr ? 'نظام التصنيع والإنتاج (قوائم المواد وأوامر الإنتاج)' : 'Manufacturing & Production (BOM & Work Orders)'}</h2>
+             <p style="margin:0;opacity:0.75;font-size:0.84rem;">${isAr ? 'صرف الخامات تلقائيًا، إضافة المنتج النهائي وتقييم تكلفته، وترحيل القيود المحاسبية وفق الصلاحيات' : 'Automatic raw material issue, finished goods costing, and IFRS journal posting under RBAC'}</p>
+           </div>
+           <div style="display:flex;gap:8px;flex-wrap:wrap;">
+             ${canMfg ? `<button type="button" class="aw-btn aw-btn-primary" onclick="openBomModal()">➕ ${isAr ? 'قائمة مواد (BOM)' : 'New BOM'}</button>` : ''}
+             ${canMfg ? `<button type="button" class="aw-btn aw-btn-success" onclick="openWorkOrderModal()">⚙️ ${isAr ? 'تشغيل أمر إنتاج' : 'New Work Order'}</button>` : ''}
+           </div>
+         </div>
+
+         <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:14px;">
+           <button type="button" class="aw-btn-sm ${sub === 'boms' ? 'aw-btn-primary' : ''}" data-aw-mfg-tab="boms">📋 ${isAr ? 'قوائم المواد (BOM)' : 'Bills of Materials'}</button>
+           <button type="button" class="aw-btn-sm ${sub === 'work_orders' ? 'aw-btn-primary' : ''}" data-aw-mfg-tab="work_orders">⚙️ ${isAr ? 'أوامر الإنتاج' : 'Work Orders'}</button>
+         </div>
+       </div>
+
+       ${sub === 'boms' ? `
+         <div class="aw-card" style="padding:18px;overflow-x:auto;">
+           <h3 style="margin:0 0 12px 0;">📋 ${isAr ? 'قوائم المواد (Bills of Materials)' : 'Bills of Materials'}</h3>
+           <table class="aw-table">
+             <thead>
+               <tr>
+                 <th>${isAr ? 'الكود' : 'Code'}</th>
+                 <th>${isAr ? 'الاسم' : 'Name'}</th>
+                 <th>${isAr ? 'المنتج النهائي' : 'Finished Good'}</th>
+                 <th>${isAr ? 'كمية المخرجات' : 'Output Qty'}</th>
+                 <th>${isAr ? 'أجور + غير مباشرة' : 'Labor + OVH'}</th>
+                 <th>${isAr ? 'إجراءات' : 'Actions'}</th>
+               </tr>
+             </thead>
+             <tbody>
+               ${AWADENO.manufacturing.boms.length === 0
+                 ? `<tr><td colspan="6" style="text-align:center;opacity:0.7;">${isAr ? 'لا توجد قوائم مواد مسجلة بعد.' : 'No BOMs defined yet.'}</td></tr>`
+                 : AWADENO.manufacturing.boms.map((b) => `
+                     <tr>
+                       <td><strong>${escHtml(b.code)}</strong></td>
+                       <td>${escHtml(b.name)}</td>
+                       <td>${escHtml(getItemLabel(b.finishedItemId))}</td>
+                       <td>${fmtNum(b.outputQty, 2)}</td>
+                       <td>${fmtNum((b.laborCost || 0) + (b.overheadCost || 0))} EGP</td>
+                       <td style="display:flex;gap:6px;">
+                         ${canMfg ? `<button type="button" class="aw-btn-sm" onclick="openBomModal('${b.id}')">${t('editBtn')}</button>` : ''}
+                         ${canMfg && canDel ? `<button type="button" class="aw-btn-sm aw-btn-danger" onclick="deleteBomDefinition('${b.id}')">${t('deleteBtn')}</button>` : ''}
+                       </td>
+                     </tr>
+                   `).join('')
+               }
+             </tbody>
+           </table>
+         </div>
+       ` : `
+         <div class="aw-card" style="padding:18px;overflow-x:auto;">
+           <h3 style="margin:0 0 12px 0;">⚙️ ${isAr ? 'سجل أوامر الإنتاج المنفذة' : 'Executed Work Orders'}</h3>
+           <table class="aw-table">
+             <thead>
+               <tr>
+                 <th>${isAr ? 'رقم الأمر' : 'WO #'}</th>
+                 <th>${isAr ? 'التاريخ' : 'Date'}</th>
+                 <th>${isAr ? 'قائمة المواد' : 'BOM'}</th>
+                 <th>${isAr ? 'المنتج النهائي' : 'Finished Good'}</th>
+                 <th>${isAr ? 'الكمية' : 'Qty'}</th>
+                 <th>${isAr ? 'إجمالي التكلفة' : 'Total Cost'}</th>
+                 <th>${isAr ? 'تكلفة الوحدة' : 'Unit Cost'}</th>
+                 <th>${isAr ? 'إجراءات' : 'Actions'}</th>
+               </tr>
+             </thead>
+             <tbody>
+               ${AWADENO.manufacturing.workOrders.length === 0
+                 ? `<tr><td colspan="8" style="text-align:center;opacity:0.7;">${isAr ? 'لا توجد أوامر إنتاج منفذة بعد.' : 'No work orders executed yet.'}</td></tr>`
+                 : AWADENO.manufacturing.workOrders.map((w) => `
+                     <tr>
+                       <td><strong>${escHtml(w.woNo)}</strong></td>
+                       <td>${escHtml(w.date)}</td>
+                       <td>${escHtml(w.bomName)}</td>
+                       <td>${escHtml(getItemLabel(w.finishedItemId))}</td>
+                       <td>${fmtNum(w.qty, 2)}</td>
+                       <td style="font-weight:700;">${fmtNum(w.totalCost)} EGP</td>
+                       <td>${fmtNum(w.unitCost, 4)} EGP</td>
+                       <td>${canMfg && canDel ? `<button type="button" class="aw-btn-sm aw-btn-danger" onclick="deleteWorkOrder('${w.id}')">${t('deleteBtn')}</button>` : '—'}</td>
+                     </tr>
+                   `).join('')
+               }
+             </tbody>
+           </table>
+         </div>
+       `}
+     `;
+   }
+
+
+   /* =========================================================
+      EXPANDED MULTI-SECTOR ENGINE & STANDALONE COA TREE VIEW
+      ========================================================= */
+
+   function suggestNextChildCode(parentCode) {
+     const p = String(parentCode || '').trim();
+     const siblings = AWADENO.accounts.filter((a) => String(a.parentCode || '') === p);
+     if (!p) {
+       const rootNums = siblings
+         .map((a) => parseInt(String(a.code).replace(/[^0-9]/g, ''), 10))
+         .filter((n) => Number.isFinite(n) && n >= 1000 && n < 10000);
+       const maxRoot = rootNums.length ? Math.max(...rootNums) : 5000;
+       const nextRoot = Math.min(9999, Math.ceil((maxRoot + 1) / 1000) * 1000);
+       return String(nextRoot);
+     }
+     const childCodes = siblings
+       .map((a) => String(a.code))
+       .filter((c) => c.startsWith(p));
+     if (!childCodes.length) {
+       return `${p}01`;
+     }
+     const suffixes = childCodes
+       .map((c) => parseInt(c.slice(p.length), 10))
+       .filter((n) => Number.isFinite(n));
+     const nextNum = (suffixes.length ? Math.max(...suffixes) : 0) + 1;
+     const padLen = Math.max(2, ...childCodes.map((c) => Math.max(2, c.length - p.length)));
+     return `${p}${String(nextNum).padStart(padLen, '0')}`;
+   }
+
+   if (!AWADENO.coaState) {
+     AWADENO.coaState = {
+       quickParentCode: '',
+       filterText: '',
+       collapsedParents: {}
+     };
+   }
+
+   window.quickAddSubAccountInline = function () {
+     const isAr = AWADENO.lang === 'ar';
+     const parentEl = $('coa-quick-parent');
+     const codeEl = $('coa-quick-code');
+     const nameArEl = $('coa-quick-name-ar');
+     const nameEnEl = $('coa-quick-name-en');
+     const modeEl = $('coa-quick-mode');
+     const openEl = $('coa-quick-open');
+
+     const parentCode = parentEl ? String(parentEl.value || '').trim() : String(AWADENO.coaState.quickParentCode || '');
+     const code = codeEl ? String(codeEl.value || '').trim() : '';
+     const name_ar = nameArEl ? String(nameArEl.value || '').trim() : '';
+     const name_en = nameEnEl ? String(nameEnEl.value || '').trim() : name_ar;
+     const billingMode = modeEl ? String(modeEl.value || 'GENERAL') : 'GENERAL';
+     const opening_balance = openEl ? Number(openEl.value || 0) : 0;
+
+     if (!code || !name_ar) {
+       alert(isAr ? 'يرجى إدخال كود الحساب واسمه.' : 'Please enter account code and name.');
+       return false;
+     }
+     if (AWADENO.accounts.some((a) => String(a.code).toLowerCase() === code.toLowerCase())) {
+       alert(isAr ? 'كود الحساب موجود بالفعل، أدخل كودًا مختلفًا.' : 'Account code already exists.');
+       return false;
+     }
+
+     const parentAcc = parentCode ? AWADENO.accounts.find((a) => String(a.code) === parentCode) : null;
+     const isCash = billingMode === 'CASH';
+
+     AWADENO.accounts.push({
+       code,
+       name_ar,
+       name_en: name_en || name_ar,
+       category: parentAcc ? parentAcc.category : 'ASSET',
+       sub_category: parentAcc ? parentAcc.sub_category : 'CURRENT_ASSET',
+       cash_flow_type: isCash ? 'CASH' : 'OPERATING',
+       normal_balance: parentAcc ? parentAcc.normal_balance : 'DEBIT',
+       opening_balance: Number.isFinite(opening_balance) ? opening_balance : 0,
+       is_cash_bank: isCash,
+       parentCode,
+       billingMode
+     });
+
+     AWADENO.coaState.quickParentCode = parentCode;
+     if (parentCode && AWADENO.coaState.collapsedParents) {
+       AWADENO.coaState.collapsedParents[parentCode] = false;
+     }
+
+     persistAllData();
+     renderApp();
+
+     // Focus next name input smoothly so user can immediately add another sub-account under the same parent
+     setTimeout(() => {
+       const nextNameInput = $('coa-quick-name-ar');
+       if (nextNameInput) nextNameInput.focus();
+     }, 30);
+     return true;
+   };
+
+   window.setQuickCoaParent = function (parentCode) {
+     AWADENO.coaState.quickParentCode = String(parentCode || '');
+     renderApp();
+     setTimeout(() => {
+       const nameInput = $('coa-quick-name-ar');
+       if (nameInput) nameInput.focus();
+     }, 30);
+   };
+
+   window.toggleCoaBranch = function (code) {
+     const c = String(code || '');
+     if (!AWADENO.coaState.collapsedParents) AWADENO.coaState.collapsedParents = {};
+     AWADENO.coaState.collapsedParents[c] = !AWADENO.coaState.collapsedParents[c];
+     renderApp();
+   };
+
+   window.deleteCoaAccount = function (code) {
+     const isAr = AWADENO.lang === 'ar';
+     const targetCode = String(code || '');
+     const hasChildren = AWADENO.accounts.some((a) => String(a.parentCode || '') === targetCode);
+     if (hasChildren) {
+       return alert(isAr ? 'لا يمكن حذف حساب لديه حسابات فرعية تحته؛ احذف الفروع أولًا.' : 'Cannot delete an account that has child accounts.');
+     }
+     const hasJournal = AWADENO.journalEntries.some((je) => je.lines.some((l) => String(l.accountCode) === targetCode));
+     if (hasJournal) {
+       return alert(isAr ? 'لا يمكن حذف حساب عليه قيود محاسبية مسجلة.' : 'Cannot delete an account that has posted journal entries.');
+     }
+     if (!confirm(isAr ? `تأكيد حذف الحساب (${targetCode})؟` : `Confirm deleting account (${targetCode})?`)) return;
+     AWADENO.accounts = AWADENO.accounts.filter((a) => String(a.code) !== targetCode);
+     persistAllData();
+     renderApp();
+   };
+
+   function renderCoaTreeView() {
+     const isAr = AWADENO.lang === 'ar';
+     const balances = getAllAccountBalances();
+     const rolled = getRolledUpAccountBalances();
+     const collapsed = AWADENO.coaState?.collapsedParents || {};
+     const filterQ = String(AWADENO.coaState?.filterText || '').trim().toLowerCase();
+     const quickParent = String(AWADENO.coaState?.quickParentCode || '');
+     const nextSuggestedQuickCode = suggestNextChildCode(quickParent);
+
+     const sortedAll = [...AWADENO.accounts].sort((a, b) => String(a.code).localeCompare(String(b.code)));
+     const ordered = [];
+     const visited = new Set();
+
+     function appendTree(pCode = '', isParentCollapsed = false) {
+       const children = sortedAll.filter((a) => String(a.parentCode || '') === String(pCode || '') && !visited.has(String(a.code)));
+       children.forEach((ch) => {
+         visited.add(String(ch.code));
+         const hiddenByCollapse = isParentCollapsed && !filterQ;
+         const matchesFilter = !filterQ ||
+           String(ch.code).toLowerCase().includes(filterQ) ||
+           String(ch.name_ar || '').toLowerCase().includes(filterQ) ||
+           String(ch.name_en || '').toLowerCase().includes(filterQ);
+
+         if (!hiddenByCollapse && matchesFilter) {
+           ordered.push(ch);
+         }
+         const childIsCollapsed = Boolean(collapsed[String(ch.code)]);
+         appendTree(ch.code, isParentCollapsed || childIsCollapsed);
+       });
+     }
+
+     appendTree('', false);
+     sortedAll.forEach((a) => {
+       if (!visited.has(String(a.code))) {
+         visited.add(String(a.code));
+         ordered.push(a);
+       }
+     });
+
+     const parentOptionsHtml = sortedAll.map((a) => {
+       const d = getAccountDepth(a.code);
+       const prefix = d === 0 ? '📁 ' : ('　'.repeat(d) + '↳ ');
+       return `<option value="${escHtml(a.code)}" ${quickParent === String(a.code) ? 'selected' : ''}>${prefix}${escHtml(a.code)} — ${escHtml(isAr ? a.name_ar : a.name_en)}</option>`;
+     }).join('');
+
+     const rowsHtml = ordered.map((acc) => {
+       const depth = getAccountDepth(acc.code);
+       const padPx = Math.min(depth * 24, 168);
+       const childCount = AWADENO.accounts.filter((ch) => String(ch.parentCode || '') === String(acc.code)).length;
+       const isBranchCollapsed = Boolean(collapsed[String(acc.code)]);
+       const isSelectedParent = quickParent === String(acc.code);
+
+       const modeBadge = acc.billingMode === 'CASH'
+         ? `<span style="padding:2px 7px;border-radius:6px;background:rgba(16,185,129,0.16);color:#10b981;font-size:0.75rem;font-weight:700;">${isAr ? 'نقدي' : 'Cash'}</span>`
+         : (acc.billingMode === 'CREDIT'
+           ? `<span style="padding:2px 7px;border-radius:6px;background:rgba(245,158,11,0.16);color:#f59e0b;font-size:0.75rem;font-weight:700;">${isAr ? 'آجل' : 'Credit'}</span>`
+           : `<span style="opacity:0.75;font-size:0.75rem;">${escHtml(acc.category)}</span>`);
+
+       const balVal = rolled[acc.code]?.rolledBalance ?? balances[acc.code]?.netBalance ?? 0;
+       const levelTag = depth === 0
+         ? `<span style="font-size:0.7rem;padding:1px 6px;border-radius:5px;background:rgba(2,132,199,0.18);color:var(--accent);margin-inline-start:6px;">${isAr ? 'رئيسي' : 'Root'}</span>`
+         : `<span style="font-size:0.7rem;padding:1px 6px;border-radius:5px;background:rgba(148,163,184,0.16);opacity:0.88;margin-inline-start:6px;">${isAr ? `فرعي L${depth}` : `Sub L${depth}`}</span>`;
+
+       return `
+         <tr style="cursor:pointer;${isSelectedParent ? 'background:rgba(16,185,129,0.14);outline:1px solid rgba(16,185,129,0.45);' : (depth === 0 ? 'background:rgba(2,132,199,0.07);font-weight:700;' : '')}" onclick="setQuickCoaParent('${escHtml(acc.code)}')">
+           <td><strong>${escHtml(acc.code)}</strong></td>
+           <td style="padding-inline-start:${10 + padPx}px;">
+             ${childCount > 0
+               ? `<button type="button" class="aw-btn-sm" style="padding:1px 6px;margin-inline-end:4px;font-size:0.72rem;" onclick="event.stopPropagation(); toggleCoaBranch('${escHtml(acc.code)}')">${isBranchCollapsed ? '+' : '−'}</button>`
+               : (depth > 0 ? '<span style="opacity:0.6;margin-inline-end:6px;">└─</span>' : '📁 ')}
+             <span>${escHtml(isAr ? acc.name_ar : acc.name_en)}</span>
+             ${levelTag}
+             ${childCount > 0 ? `<span style="font-size:0.72rem;opacity:0.75;margin-inline-start:4px;">(${childCount} ${isAr ? 'فرعي' : 'sub'})</span>` : ''}
+           </td>
+           <td>${modeBadge}</td>
+           <td style="font-weight:700;">${fmtNum(balVal)}</td>
+           <td style="display:flex;gap:5px;flex-wrap:wrap;" onclick="event.stopPropagation()">
+             <button type="button" class="aw-btn-sm aw-btn-primary" onclick="openAddAccountModal('${escHtml(acc.code)}', '${escHtml(acc.category)}', '${escHtml(acc.normal_balance)}')">➕ ${isAr ? 'تكويد تحته' : 'Add Under'}</button>
+             <button type="button" class="aw-btn-sm" onclick="openAccountStatement('${escHtml(acc.code)}')">📑 ${isAr ? 'تقرير' : 'Report'}</button>
+             <button type="button" class="aw-btn-sm aw-btn-danger" onclick="deleteCoaAccount('${escHtml(acc.code)}')">🗑️</button>
+           </td>
+         </tr>
+       `;
+     }).join('');
+
+     return `
+       <div class="aw-card" style="padding:18px;margin-bottom:14px;border-inline-start:4px solid var(--accent);">
+         <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:12px;">
+           <div>
+             <h3 style="margin:0 0 3px 0;">🗂️ ${isAr ? 'دليل الحسابات الهرمي المرن (اضغط على أي حساب للتكويد تحته)' : 'Flexible Hierarchical Chart of Accounts (Click Any Account to Add Under It)'}</h3>
+             <p style="margin:0;font-size:0.8rem;opacity:0.78;">${isAr ? 'يبدأ النظام بالحسابات الرئيسية فقط؛ اضغط على أي حساب رئيسي أو فرعي لتكويد فروع تحته فورًا واستخراج التقارير بسرعة' : 'Starts with core root accounts; click any root or sub-account to code children under it and run fast reports'}</p>
+           </div>
+           <div style="display:flex;gap:8px;flex-wrap:wrap;">
+             <input class="aw-input" style="width:205px;padding:7px 10px;font-size:0.82rem;" value="${escHtml(AWADENO.coaState.filterText || '')}" placeholder="${isAr ? '🔍 بحث سريع...' : '🔍 Quick search...'}" oninput="AWADENO.coaState.filterText=this.value; renderApp();" />
+             <button type="button" class="aw-btn aw-btn-outline" onclick="openAddAccountModal('')">➕ ${isAr ? 'حساب رئيسي جديد' : 'New Root'}</button>
+             <button type="button" class="aw-btn aw-btn-primary" onclick="switchSubTab('accounts','trial_balance')">⚖️ ${isAr ? 'ميزان المراجعة' : 'Trial Balance'}</button>
+           </div>
+         </div>
+
+         <div style="background:var(--bg-kpi);border:1px solid var(--border);border-radius:10px;padding:12px;">
+           <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:6px;margin-bottom:8px;">
+             <strong style="font-size:0.84rem;color:var(--accent);">⚡ ${isAr ? 'تكويد سريع تحت الحساب المحدد (أو اكتب عدة حسابات فرعية متتالية)' : 'Quick Add Under Selected Account'}</strong>
+             ${quickParent ? `<span style="font-size:0.78rem;opacity:0.88;">${isAr ? 'سيتم التكويد تحت:' : 'Coding under:'} <strong>${escHtml(getAccountPathLabel(quickParent))}</strong></span>` : `<span style="font-size:0.78rem;opacity:0.75;">${isAr ? 'اضغط على أي حساب بالجدول لتحديده كأب' : 'Click any account row below to select as parent'}</span>`}
+           </div>
+           <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px;align-items:end;">
+             <div>
+               <label style="display:block;font-size:0.74rem;margin-bottom:3px;">${isAr ? 'الحساب الأب:' : 'Parent Account:'}</label>
+               <select id="coa-quick-parent" class="aw-input" onchange="AWADENO.coaState.quickParentCode=this.value; $('coa-quick-code').value=suggestNextChildCode(this.value); renderApp();">
+                 <option value="">${isAr ? '— حساب رئيسي —' : '— Root Account —'}</option>
+                 ${parentOptionsHtml}
+               </select>
+             </div>
+             <div>
+               <label style="display:block;font-size:0.74rem;margin-bottom:3px;">${isAr ? 'الكود:' : 'Code:'}</label>
+               <input id="coa-quick-code" class="aw-input" value="${escHtml(nextSuggestedQuickCode)}" />
+             </div>
+             <div>
+               <label style="display:block;font-size:0.74rem;margin-bottom:3px;">${isAr ? 'اسم الحساب:' : 'Account Name:'}</label>
+               <input id="coa-quick-name-ar" class="aw-input" placeholder="${isAr ? 'اسم الحساب ثم Enter...' : 'Name then Enter...'}" onkeydown="if(event.key==='Enter'){event.preventDefault(); quickAddSubAccountInline();}" />
+             </div>
+             <div>
+               <label style="display:block;font-size:0.74rem;margin-bottom:3px;">${isAr ? 'النوع / السداد:' : 'Mode:'}</label>
+               <select id="coa-quick-mode" class="aw-input">
+                 <option value="GENERAL">${isAr ? 'فرعي / تجميعي' : 'Sub / Group'}</option>
+                 <option value="CASH">${isAr ? 'نقدي' : 'Cash'}</option>
+                 <option value="CREDIT">${isAr ? 'آجل' : 'Credit'}</option>
+               </select>
+             </div>
+             <div>
+               <label style="display:block;font-size:0.74rem;margin-bottom:3px;">${isAr ? 'رصيد افتتاحي:' : 'Opening Bal:'}</label>
+               <input id="coa-quick-open" type="number" step="0.01" class="aw-input" placeholder="0.00" />
+             </div>
+             <div>
+               <button type="button" class="aw-btn aw-btn-success" style="width:100%;padding:9px 12px;" onclick="quickAddSubAccountInline()">➕ ${isAr ? 'إضافة وحفظ' : 'Add & Save'}</button>
+             </div>
+           </div>
+         </div>
+       </div>
+
+       <div class="aw-card" style="padding:18px;overflow-x:auto;">
+         <table class="aw-table">
+           <thead>
+             <tr>
+               <th>${isAr ? 'الكود' : 'Code'}</th>
+               <th>${isAr ? 'الحساب والتسلسل الهرمي' : 'Account & Hierarchy'}</th>
+               <th>${isAr ? 'النوع / السداد' : 'Type / Mode'}</th>
+               <th>${isAr ? 'الرصيد التجميعي' : 'Rolled Balance'}</th>
+               <th>${isAr ? 'إجراءات' : 'Actions'}</th>
+             </tr>
+           </thead>
+           <tbody>${rowsHtml}</tbody>
+         </table>
+       </div>
+     `;
+   }
+
+   function renderExpandedSectorView(sectorKey) {
+     const cfg = SECTOR_CONFIG[sectorKey];
+     if (!cfg) return '';
+     const isAr = AWADENO.lang === 'ar';
+     const canManage = hasActionPermission(cfg.permKey);
+     const canDel = hasActionPermission('delete');
+     const rows = AWADENO.sectors[cfg.listKey] || [];
+     const totalAmt = rows.reduce((s, r) => s + Number(r.amount || 0), 0);
+
+     if (!AWADENO.sectors.subTabs) {
+       AWADENO.sectors.subTabs = { hospitals: 'operations', pharmacies: 'dispensing', shops: 'pos', malls: 'leases' };
+     }
+     const defaultSub = sectorKey === 'hospitals' ? 'operations'
+       : (sectorKey === 'pharmacies' ? 'dispensing'
+       : (sectorKey === 'shops' ? 'pos' : 'leases'));
+     const activeSub = AWADENO.sectors.subTabs[sectorKey] || defaultSub;
+
+     const subTabsMap = {
+       hospitals: [
+         { id: 'operations', ar: '🏥 الكشوفات والخدمات الطبية', en: 'Clinical Bills & Services' },
+         { id: 'departments', ar: '🩺 الأقسام والعيادات والتأمين', en: 'Departments & Insurance' }
+       ],
+       pharmacies: [
+         { id: 'dispensing', ar: '💊 صرف الأدوية والوصفات', en: 'Prescriptions & Dispensing' },
+         { id: 'batches', ar: '📅 متابعة التشغيلات والصلاحية', en: 'Batch & Expiry Control' }
+       ],
+       shops: [
+         { id: 'pos', ar: '🏪 مبيعات المحل ونقاط البيع', en: 'Shop Sales & POS' },
+         { id: 'shifts', ar: '🧾 الورديات والتحصيل اليومي', en: 'Shifts & Daily Cash' }
+       ],
+       malls: [
+         { id: 'leases', ar: '🏬 عقود الإيجار والوحدات', en: 'Unit Leases & Booths' },
+         { id: 'services', ar: '🛠️ خدمات الصيانة والمرافق', en: 'Mall Services & Maintenance' }
+       ]
+     };
+
+     const subTabs = subTabsMap[sectorKey] || [];
+     const filteredRows = rows.filter((r) => {
+       if (!r.subCategory) return true;
+       return r.subCategory === activeSub;
+     });
+
+     return `
+       <div class="aw-card" style="padding:18px;margin-bottom:14px;border-inline-start:4px solid var(--accent);">
+         <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;">
+           <div>
+             <h2 style="margin:0 0 4px 0;">${cfg.icon} ${isAr ? cfg.titleAr : cfg.titleEn}</h2>
+             <p style="margin:0;opacity:0.75;font-size:0.84rem;">${isAr ? cfg.descAr : cfg.descEn}</p>
+           </div>
+           ${canManage ? `<button type="button" class="aw-btn aw-btn-primary" onclick="openSectorRecordModal('${sectorKey}')">➕ ${isAr ? 'تسجيل حركة جديدة' : 'New Entry'}</button>` : ''}
+         </div>
+
+         <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px;">
+           ${subTabs.map((st) => `
+             <button type="button" class="aw-btn-sm ${activeSub === st.id ? 'aw-btn-primary' : ''}" onclick="AWADENO.sectors.subTabs['${sectorKey}']='${st.id}'; renderApp();">${isAr ? st.ar : st.en}</button>
+           `).join('')}
+         </div>
+
+         <div class="aw-kpi-grid" style="margin-top:14px;">
+           <div class="aw-kpi-card">
+             <div class="aw-kpi-label">${isAr ? 'عدد الحركات المسجلة' : 'Total Entries'}</div>
+             <div class="aw-kpi-val">${filteredRows.length}</div>
+           </div>
+           <div class="aw-kpi-card">
+             <div class="aw-kpi-label">${isAr ? 'إجمالي قيمة النشاط' : 'Total Sector Volume'}</div>
+             <div class="aw-kpi-val" style="color:#10b981;">${fmtNum(totalAmt)} EGP</div>
+           </div>
+           <div class="aw-kpi-card">
+             <div class="aw-kpi-label">${isAr ? 'صلاحية تشغيل النشاط' : 'Sector Permission'}</div>
+             <div class="aw-kpi-val" style="font-size:0.95rem;color:${canManage ? '#10b981' : '#ef4444'};">${canManage ? (isAr ? '✅ مفعّل ومصرح' : '✅ Enabled') : (isAr ? '⛔ غير مصرح' : '⛔ Restricted')}</div>
+           </div>
+         </div>
+       </div>
+
+       <div class="aw-card" style="padding:18px;overflow-x:auto;">
+         <h3 style="margin:0 0 12px 0;">📋 ${isAr ? 'سجل حركات النشاط والترحيل المحاسبي' : 'Sector Activity & GL Ledger'}</h3>
+         <table class="aw-table">
+           <thead>
+             <tr>
+               <th>${isAr ? 'رقم المستند' : 'Doc #'}</th>
+               <th>${isAr ? 'التاريخ' : 'Date'}</th>
+               <th>${isAr ? cfg.refLabelAr : cfg.refLabelEn}</th>
+               <th>${isAr ? cfg.svcLabelAr : cfg.svcLabelEn}</th>
+               <th>${isAr ? 'المبلغ' : 'Amount'}</th>
+               <th>${isAr ? 'إجراءات' : 'Actions'}</th>
+             </tr>
+           </thead>
+           <tbody>
+             ${filteredRows.length === 0
+               ? `<tr><td colspan="6" style="text-align:center;opacity:0.7;">${isAr ? 'لا توجد حركات مسجلة لهذا النشاط بعد.' : 'No records found for this sector yet.'}</td></tr>`
+               : filteredRows.map((r) => `
+                   <tr>
+                     <td><strong>${escHtml(r.docNo)}</strong></td>
+                     <td>${escHtml(r.date)}</td>
+                     <td>${escHtml(r.reference)}</td>
+                     <td>${escHtml(r.serviceName)}</td>
+                     <td style="font-weight:700;">${fmtNum(r.amount)} EGP</td>
+                     <td style="display:flex;gap:6px;">
+                       ${canManage ? `<button type="button" class="aw-btn-sm" onclick="openSectorRecordModal('${sectorKey}', '${r.id}')">${t('editBtn')}</button>` : ''}
+                       ${canManage && canDel ? `<button type="button" class="aw-btn-sm aw-btn-danger" onclick="deleteSectorRecord('${sectorKey}', '${r.id}')">${t('deleteBtn')}</button>` : ''}
+                     </td>
+                   </tr>
+                 `).join('')
+             }
+           </tbody>
+         </table>
+       </div>
+     `;
+   }
+
+
+   /* =========================================================
+      PRINT SHEET DESIGNER & PERMISSION-GUARDED PRINTING
+      ========================================================= */
+
+   if (!AWADENO.printSettings) {
+     AWADENO.printSettings = {
+       companyName: 'AWADENO ERP',
+       headerNote: 'تقرير / مستند رسمي معتمد',
+       footerNote: 'تم الإنشاء بواسطة نظام AWADENO ERP',
+       showHeader: true,
+       showFooter: true,
+       showDate: true,
+       pageSize: 'A4'
+     };
+   }
+
+   window.openPrintDesignModal = function () {
+     if (!guardAction('settings_manage', 'تصميم شكل ورقة الطباعة')) return;
+     const isAr = AWADENO.lang === 'ar';
+     const ps = AWADENO.printSettings;
+     const root = ensureModalContainer();
+     root.innerHTML = `
+       <div style="position:fixed;inset:0;background:rgba(0,0,0,0.65);display:flex;align-items:center;justify-content:center;z-index:9999;padding:14px;">
+         <div class="aw-card" style="width:100%;max-width:480px;padding:18px;">
+           <h3 style="margin:0 0 12px 0;">🖨️ ${isAr ? 'تصميم شكل ورقة الطباعة (Print Sheet Designer)' : 'Print Sheet Designer'}</h3>
+           <div style="display:grid;gap:10px;">
+             <div>
+               <label style="display:block;font-size:0.78rem;margin-bottom:4px;">${isAr ? 'اسم الكيان / الشركة في الترويسة:' : 'Header Entity Name:'}</label>
+               <input id="prt-cmp" class="aw-input" value="${escHtml(ps.companyName)}" />
+             </div>
+             <div>
+               <label style="display:block;font-size:0.78rem;margin-bottom:4px;">${isAr ? 'نص الترويسة العلوية:' : 'Header Subtitle / Note:'}</label>
+               <input id="prt-hdr" class="aw-input" value="${escHtml(ps.headerNote)}" />
+             </div>
+             <div>
+               <label style="display:block;font-size:0.78rem;margin-bottom:4px;">${isAr ? 'نص التذييل السفلي:' : 'Footer Note:'}</label>
+               <input id="prt-ftr" class="aw-input" value="${escHtml(ps.footerNote)}" />
+             </div>
+             <div>
+               <label style="display:block;font-size:0.78rem;margin-bottom:4px;">${isAr ? 'مقاس الورقة:' : 'Paper Size:'}</label>
+               <select id="prt-size" class="aw-input">
+                 <option value="A4" ${ps.pageSize === 'A4' ? 'selected' : ''}>A4</option>
+                 <option value="A5" ${ps.pageSize === 'A5' ? 'selected' : ''}>A5</option>
+                 <option value="Letter" ${ps.pageSize === 'Letter' ? 'selected' : ''}>Letter</option>
+               </select>
+             </div>
+             <div style="display:flex;gap:14px;flex-wrap:wrap;font-size:0.84rem;">
+               <label><input id="prt-show-hdr" type="checkbox" ${ps.showHeader ? 'checked' : ''} /> ${isAr ? 'إظهار الترويسة' : 'Show Header'}</label>
+               <label><input id="prt-show-ftr" type="checkbox" ${ps.showFooter ? 'checked' : ''} /> ${isAr ? 'إظهار التذييل' : 'Show Footer'}</label>
+               <label><input id="prt-show-dt" type="checkbox" ${ps.showDate ? 'checked' : ''} /> ${isAr ? 'إظهار تاريخ الطباعة' : 'Show Print Date'}</label>
+             </div>
+           </div>
+           <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:14px;">
+             <button type="button" class="aw-btn aw-btn-outline" onclick="closeAwadenoModal()">${t('cancelBtn')}</button>
+             <button type="button" class="aw-btn aw-btn-primary" onclick="submitPrintDesignModal()">${t('saveBtn')}</button>
+           </div>
+         </div>
+       </div>
+     `;
+   };
+
+   window.submitPrintDesignModal = function () {
+     AWADENO.printSettings = {
+       companyName: ($('prt-cmp').value || '').trim() || 'AWADENO ERP',
+       headerNote: ($('prt-hdr').value || '').trim(),
+       footerNote: ($('prt-ftr').value || '').trim(),
+       pageSize: $('prt-size').value || 'A4',
+       showHeader: $('prt-show-hdr').checked,
+       showFooter: $('prt-show-ftr').checked,
+       showDate: $('prt-show-dt').checked
+     };
+     safeSetStorage('awadeno_print_settings_v1', AWADENO.printSettings);
+     closeAwadenoModal();
+     renderApp();
+   };
+
+   window.triggerSystemPrint = function () {
+     if (!guardAction('print', 'طباعة التقارير والوثائق')) return;
+     window.print();
+   };
+
+
+   /* =========================================================
+      PROFESSIONAL PROGRAM LOGO STUDIO (UPLOAD + PRESET + EMBED)
+      ========================================================= */
+
+   const DEFAULT_AWADENO_LOGO_SVG = `data:image/svg+xml;utf8,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 160" width="160" height="160"><defs><linearGradient id="g1" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#0284c7"/><stop offset="55%" stop-color="#38bdf8"/><stop offset="100%" stop-color="#10b981"/></linearGradient></defs><rect x="10" y="10" width="140" height="140" rx="34" fill="#0c1936" stroke="url(#g1)" stroke-width="6"/><path d="M44 114 L76 42 L88 42 L120 114 L103 114 L96 97 L68 97 L61 114 Z" fill="url(#g1)"/><polygon points="82,58 73,83 91,83" fill="#0c1936"/><circle cx="122" cy="40" r="8" fill="#10b981"/></svg>`)}`;
+
+   if (!AWADENO.logoSettings) {
+     AWADENO.logoSettings = {
+       src: DEFAULT_AWADENO_LOGO_SVG,
+       brandName: 'AWADENO ERP',
+       tagline: 'IFRS Accounting & Multi-Sector Suite',
+       shape: 'rounded', // 'rounded' | 'circle' | 'square'
+       showInSidebar: true,
+       showInLogin: true,
+       showInPrint: true
+     };
+   }
+
+   try {
+     const savedLogo = safeGetStorage('awadeno_logo_settings_v1', null);
+     if (savedLogo && typeof savedLogo === 'object') {
+       AWADENO.logoSettings = { ...AWADENO.logoSettings, ...savedLogo };
+     }
+   } catch (_) {}
+
+   window.saveLogoSettings = function ({ src, brandName, tagline, shape, showInSidebar, showInLogin, showInPrint }) {
+     if (!guardAction('settings_manage', 'إدارة وتصميم لوجو البرنامج')) return false;
+     AWADENO.logoSettings = {
+       src: src || AWADENO.logoSettings.src || DEFAULT_AWADENO_LOGO_SVG,
+       brandName: String(brandName || '').trim() || 'AWADENO ERP',
+       tagline: String(tagline || '').trim(),
+       shape: shape || 'rounded',
+       showInSidebar: Boolean(showInSidebar),
+       showInLogin: Boolean(showInLogin),
+       showInPrint: Boolean(showInPrint)
+     };
+     safeSetStorage('awadeno_logo_settings_v1', AWADENO.logoSettings);
+     renderApp();
+     return true;
+   };
+
+   window.handleLogoFileUpload = function (inputEl) {
+     if (!guardAction('settings_manage', 'رفع لوجو البرنامج')) return;
+     const file = inputEl?.files?.[0];
+     if (!file) return;
+     const reader = new FileReader();
+     reader.onload = function (ev) {
+       const dataUrl = String(ev.target?.result || '');
+       if (!dataUrl) return;
+       const prevEl = $('logo-preview-img');
+       const hiddenSrcEl = $('logo-src-hidden');
+       if (prevEl) prevEl.src = dataUrl;
+       if (hiddenSrcEl) hiddenSrcEl.value = dataUrl;
+     };
+     reader.readAsDataURL(file);
+   };
+
+   window.applyPresetLogoStyle = function (presetKey) {
+     const presets = {
+       ifrs_blue: `data:image/svg+xml;utf8,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 160"><defs><linearGradient id="b" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#0369a1"/><stop offset="100%" stop-color="#38bdf8"/></linearGradient></defs><rect x="10" y="10" width="140" height="140" rx="34" fill="#091329" stroke="url(#b)" stroke-width="6"/><path d="M44 114 L76 42 L88 42 L120 114 L103 114 L96 97 L68 97 L61 114 Z" fill="url(#b)"/><polygon points="82,58 73,83 91,83" fill="#091329"/></svg>`)}`,
+       emerald_erp: `data:image/svg+xml;utf8,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 160"><defs><linearGradient id="e" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#059669"/><stop offset="100%" stop-color="#34d399"/></linearGradient></defs><rect x="10" y="10" width="140" height="140" rx="34" fill="#06281e" stroke="url(#e)" stroke-width="6"/><path d="M44 114 L76 42 L88 42 L120 114 L103 114 L96 97 L68 97 L61 114 Z" fill="url(#e)"/><polygon points="82,58 73,83 91,83" fill="#06281e"/></svg>`)}`,
+       royal_gold: `data:image/svg+xml;utf8,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 160"><defs><linearGradient id="r" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#d97706"/><stop offset="100%" stop-color="#fbbf24"/></linearGradient></defs><rect x="10" y="10" width="140" height="140" rx="34" fill="#171108" stroke="url(#r)" stroke-width="6"/><path d="M44 114 L76 42 L88 42 L120 114 L103 114 L96 97 L68 97 L61 114 Z" fill="url(#r)"/><polygon points="82,58 73,83 91,83" fill="#171108"/></svg>`)}`
+     };
+     const chosen = presets[presetKey] || DEFAULT_AWADENO_LOGO_SVG;
+     const prevEl = $('logo-preview-img');
+     const hiddenSrcEl = $('logo-src-hidden');
+     if (prevEl) prevEl.src = chosen;
+     if (hiddenSrcEl) hiddenSrcEl.value = chosen;
+   };
+
+   function getLogoRadiusCss(shape) {
+     if (shape === 'circle') return '50%';
+     if (shape === 'square') return '6px';
+     return '12px';
+   }
+
+   function renderProgramLogoStudioView() {
+     const isAr = AWADENO.lang === 'ar';
+     const ls = AWADENO.logoSettings || {};
+     const canEdit = hasActionPermission('settings_manage');
+
+     return `
+       <div class="aw-card" style="padding:18px;margin-bottom:14px;border-inline-start:4px solid var(--accent);">
+         <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;">
+           <div>
+             <h2 style="margin:0 0 4px 0;">🎨 ${isAr ? 'استوديو تصميم وإضافة لوجو البرنامج' : 'Program Logo Studio'}</h2>
+             <p style="margin:0;opacity:0.78;font-size:0.84rem;">${isAr ? 'ارفع لوجو مخصص (PNG / JPG / SVG) أو اختر هوية بصرية احترافية للعرض في القائمة الجانبية وصفحة الدخول وورقة الطباعة' : 'Upload a custom logo or pick a brand identity for sidebar, login & print sheets'}</p>
+           </div>
+         </div>
+       </div>
+
+       <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:14px;">
+         <div class="aw-card" style="padding:18px;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;gap:10px;">
+           <div style="font-size:0.82rem;opacity:0.75;">${isAr ? 'معاينة اللوجو الحالية' : 'Live Logo Preview'}</div>
+           <img id="logo-preview-img" src="${escHtml(ls.src || DEFAULT_AWADENO_LOGO_SVG)}" alt="Logo" style="width:96px;height:96px;object-fit:contain;border-radius:${getLogoRadiusCss(ls.shape)};border:2px solid var(--border);padding:4px;background:var(--bg-kpi);" />
+           <div style="font-size:1.1rem;font-weight:800;color:var(--accent);">${escHtml(ls.brandName || 'AWADENO ERP')}</div>
+           <div style="font-size:0.82rem;opacity:0.8;">${escHtml(ls.tagline || '')}</div>
+         </div>
+
+         <div class="aw-card" style="padding:18px;display:grid;gap:11px;">
+           <div>
+             <label style="display:block;font-size:0.78rem;margin-bottom:4px;">${isAr ? 'رفع ملف لوجو من الجهاز (PNG / JPG / SVG):' : 'Upload Logo File:'}</label>
+             <input type="file" accept="image/*" class="aw-input" onchange="handleLogoFileUpload(this)" ${canEdit ? '' : 'disabled'} />
+             <input id="logo-src-hidden" type="hidden" value="${escHtml(ls.src || DEFAULT_AWADENO_LOGO_SVG)}" />
+           </div>
+
+           <div>
+             <label style="display:block;font-size:0.78rem;margin-bottom:5px;">${isAr ? 'قوالب لوجو جاهزة:' : 'Brand Presets:'}</label>
+             <div style="display:flex;gap:8px;flex-wrap:wrap;">
+               <button type="button" class="aw-btn-sm" onclick="applyPresetLogoStyle('ifrs_blue')">💎 ${isAr ? 'أزرق سماوي احترافي' : 'Sky Blue'}</button>
+               <button type="button" class="aw-btn-sm" onclick="applyPresetLogoStyle('emerald_erp')">🌿 ${isAr ? 'أخضر زمردي' : 'Emerald'}</button>
+               <button type="button" class="aw-btn-sm" onclick="applyPresetLogoStyle('royal_gold')">👑 ${isAr ? 'ذهبي ملكي' : 'Royal Gold'}</button>
+             </div>
+           </div>
+
+           <div>
+             <label style="display:block;font-size:0.78rem;margin-bottom:4px;">${isAr ? 'اسم البرنامج / الشركة:' : 'Brand Name:'}</label>
+             <input id="logo-brand-name" class="aw-input" value="${escHtml(ls.brandName || 'AWADENO ERP')}" ${canEdit ? '' : 'disabled'} />
+           </div>
+
+           <div>
+             <label style="display:block;font-size:0.78rem;margin-bottom:4px;">${isAr ? 'الشعار اللفظي / الوصف المختصر:' : 'Tagline:'}</label>
+             <input id="logo-tagline" class="aw-input" value="${escHtml(ls.tagline || '')}" ${canEdit ? '' : 'disabled'} />
+           </div>
+
+           <div>
+             <label style="display:block;font-size:0.78rem;margin-bottom:4px;">${isAr ? 'شكل إطار اللوجو:' : 'Logo Frame Shape:'}</label>
+             <select id="logo-shape" class="aw-input" ${canEdit ? '' : 'disabled'}>
+               <option value="rounded" ${ls.shape === 'rounded' ? 'selected' : ''}>${isAr ? 'زوايا دائرية أنيقة' : 'Rounded'}</option>
+               <option value="circle" ${ls.shape === 'circle' ? 'selected' : ''}>${isAr ? 'دائري كامل' : 'Circle'}</option>
+               <option value="square" ${ls.shape === 'square' ? 'selected' : ''}>${isAr ? 'مربع حاد' : 'Square'}</option>
+             </select>
+           </div>
+
+           <div style="display:flex;gap:12px;flex-wrap:wrap;font-size:0.82rem;">
+             <label><input id="logo-show-side" type="checkbox" ${ls.showInSidebar !== false ? 'checked' : ''} /> ${isAr ? 'القائمة الجانبية' : 'Sidebar'}</label>
+             <label><input id="logo-show-login" type="checkbox" ${ls.showInLogin !== false ? 'checked' : ''} /> ${isAr ? 'شاشة الدخول' : 'Login'}</label>
+             <label><input id="logo-show-print" type="checkbox" ${ls.showInPrint !== false ? 'checked' : ''} /> ${isAr ? 'ورقة الطباعة' : 'Print Sheet'}</label>
+           </div>
+
+           ${canEdit ? `
+             <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:6px;">
+               <button type="button" class="aw-btn aw-btn-primary" onclick="saveLogoSettings({ src: $('logo-src-hidden').value, brandName: $('logo-brand-name').value, tagline: $('logo-tagline').value, shape: $('logo-shape').value, showInSidebar: $('logo-show-side').checked, showInLogin: $('logo-show-login').checked, showInPrint: $('logo-show-print').checked })">💾 ${isAr ? 'حفظ وتطبيق اللوجو' : 'Save Logo'}</button>
+             </div>
+           ` : ''}
+         </div>
+       </div>
+     `;
+   }
+
    function renderApp() {
      const root = $('app') || document.body;
      const isRtl = AWADENO.lang === 'ar';
@@ -3978,6 +5761,18 @@ ${insights.map((ins) => `${ins.icon} **${ins.title}:** ${ins.detail}`).join('\n'
          .aw-table { width:100%; border-collapse:collapse; }
          .aw-table th, .aw-table td { padding:9px 10px; border-bottom:1px solid var(--border); text-align:start; white-space:nowrap; }
          .aw-table th { background:var(--bg-kpi); color:var(--text-muted); font-size:0.82rem; }
+         .aw-print-header { display:none; }
+         .aw-print-footer { display:none; }
+         @media print {
+           @page { size: ${AWADENO.printSettings?.pageSize || 'A4'}; margin: 12mm; }
+           body { background:#ffffff !important; color:#0f172a !important; }
+           .aw-sidebar, .aw-topbar, .aw-btn, .aw-btn-sm, #awadeno-modal-root { display:none !important; }
+           .aw-main { padding:0 !important; margin:0 !important; width:100% !important; }
+           .aw-card, .aw-kpi-card { background:#ffffff !important; color:#0f172a !important; border:1px solid #cbd5e1 !important; box-shadow:none !important; break-inside:avoid; }
+           .aw-table th { background:#f1f5f9 !important; color:#0f172a !important; }
+           .aw-print-header { display:${AWADENO.printSettings?.showHeader !== false ? 'flex' : 'none'} !important; justify-content:space-between; align-items:center; border-bottom:2px solid #0f172a; padding-bottom:8px; margin-bottom:12px; }
+           .aw-print-footer { display:${AWADENO.printSettings?.showFooter !== false ? 'flex' : 'none'} !important; justify-content:space-between; align-items:center; border-top:1px solid #94a3b8; padding-top:8px; margin-top:14px; font-size:0.78rem; color:#475569; }
+         }
          @media (max-width: 768px) {
            .aw-sidebar { position:fixed; inset-block:0; inset-inline-start:0; z-index:900; height:100vh; overflow-y:auto; box-shadow:0 10px 30px rgba(0,0,0,0.45); }
            .aw-main { padding:12px; width:100%; }
@@ -3999,10 +5794,16 @@ ${insights.map((ins) => `${ins.icon} **${ins.title}:** ${ins.detail}`).join('\n'
        case 'sales': contentHtml = renderCommercialDomainView('SALES'); break;
        case 'purchases': contentHtml = renderCommercialDomainView('PURCHASES'); break;
        case 'inventory': contentHtml = renderInventoryModule(); break;
+       case 'manufacturing': contentHtml = renderManufacturingView(); break;
+       case 'hospitals': contentHtml = renderExpandedSectorView('hospitals'); break;
+       case 'pharmacies': contentHtml = renderExpandedSectorView('pharmacies'); break;
+       case 'shops': contentHtml = renderExpandedSectorView('shops'); break;
+       case 'malls': contentHtml = renderExpandedSectorView('malls'); break;
        case 'partners': contentHtml = renderPartnersDirectoryView(); break;
        case 'tax': contentHtml = renderTaxSummaryView(); break;
        case 'reports': contentHtml = renderUnifiedReportsHub(); break;
        case 'settings': contentHtml = renderSettingsView(); break;
+       case 'logo_studio': contentHtml = renderProgramLogoStudioView(); break;
        case 'permissions': contentHtml = renderPermissionsView(); break;
        default: contentHtml = renderDashboardSummary(); break;
      }
@@ -4015,7 +5816,10 @@ ${insights.map((ins) => `${ins.icon} **${ins.title}:** ${ins.detail}`).join('\n'
          <aside class="aw-sidebar ${AWADENO.sidebarOpen ? '' : 'closed'}">
            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px;padding-bottom:10px;border-bottom:1px solid var(--border);">
              <div>
-               <div style="font-size:1.12rem;font-weight:800;color:var(--accent);">AWADENO ERP</div>
+               <div style="display:flex;align-items:center;gap:8px;">
+                 ${AWADENO.logoSettings?.showInSidebar !== false ? `<img src="${escHtml(AWADENO.logoSettings?.src || DEFAULT_AWADENO_LOGO_SVG)}" alt="Logo" style="width:36px;height:36px;object-fit:contain;border-radius:${getLogoRadiusCss(AWADENO.logoSettings?.shape)};flex-shrink:0;" />` : ''}
+                 <div style="font-size:1.05rem;font-weight:800;color:var(--accent);">${escHtml(AWADENO.logoSettings?.brandName || 'AWADENO ERP')}</div>
+               </div>
                <div style="font-size:0.74rem;opacity:0.8;">${escHtml(AWADENO.user.name || AWADENO.user.email)}</div>
              </div>
              <button type="button" class="aw-btn-sm" onclick="toggleSidebarDrawer()">✕</button>
@@ -4040,10 +5844,29 @@ ${insights.map((ins) => `${ins.icon} **${ins.title}:** ${ins.detail}`).join('\n'
              <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
                <button type="button" class="aw-btn-sm" onclick="toggleThemeMode()">${AWADENO.theme === 'sky' ? '🌙 ' + t('darkTheme') : '☀️ ' + t('skyTheme')}</button>
                <button type="button" class="aw-btn-sm" onclick="toggleLangMode()">${AWADENO.lang === 'ar' ? 'EN' : 'عربي'}</button>
+               ${hasActionPermission('print') ? `<button type="button" class="aw-btn-sm" onclick="triggerSystemPrint()">🖨️ ${AWADENO.lang === 'ar' ? 'طباعة' : 'Print'}</button>` : ''}
+               ${hasActionPermission('settings_manage') ? `<button type="button" class="aw-btn-sm" onclick="openPrintDesignModal()">📄 ${AWADENO.lang === 'ar' ? 'شكل الطباعة' : 'Print Layout'}</button>` : ''}
                <button type="button" class="aw-btn-sm aw-btn-danger" onclick="performLogout()">🚪 ${t('logoutBtn')}</button>
              </div>
            </div>
+           <div class="aw-print-header">
+             <div>
+               <div style="display:flex;align-items:center;gap:10px;">
+                 ${AWADENO.logoSettings?.showInPrint !== false ? `<img src="${escHtml(AWADENO.logoSettings?.src || DEFAULT_AWADENO_LOGO_SVG)}" alt="Logo" style="width:44px;height:44px;object-fit:contain;border-radius:${getLogoRadiusCss(AWADENO.logoSettings?.shape)};" />` : ''}
+                 <div style="font-size:1.15rem;font-weight:800;">${escHtml(AWADENO.printSettings?.companyName || AWADENO.logoSettings?.brandName || 'AWADENO ERP')}</div>
+               </div>
+               <div style="font-size:0.82rem;opacity:0.8;">${escHtml(AWADENO.printSettings?.headerNote || '')}</div>
+             </div>
+             <div style="text-align:end;font-size:0.82rem;">
+               <div><strong>${activeMod.icon} ${escHtml(AWADENO.lang === 'ar' ? activeMod.ar : activeMod.en)}</strong></div>
+               ${AWADENO.printSettings?.showDate !== false ? `<div>${new Date().toLocaleDateString(AWADENO.lang === 'ar' ? 'ar-EG' : 'en-US')}</div>` : ''}
+             </div>
+           </div>
            ${contentHtml}
+           <div class="aw-print-footer">
+             <span>${escHtml(AWADENO.printSettings?.footerNote || 'AWADENO ERP')}</span>
+             <span>${escHtml(AWADENO.user?.name || AWADENO.user?.email || '')}</span>
+           </div>
          </main>
        </div>
      `;
@@ -4062,7 +5885,7 @@ ${insights.map((ins) => `${ins.icon} **${ins.title}:** ${ins.detail}`).join('\n'
      }
    });
    
-   const AUTO_LOGOUT_DELAY_MS = 15 * 60 * 1000; // 15 minutes after closing/leaving the page
+   const AUTO_LOGOUT_DELAY_MS = 15 * 60 * 1000;
    const LAST_LEFT_KEY = 'awadeno_last_left_at_v12';
 
    loadSystemUsers();
@@ -4131,12 +5954,31 @@ ${insights.map((ins) => `${ins.icon} **${ins.title}:** ${ins.detail}`).join('\n'
      }
    });
 
-   loadLocalData();
-   pullSnapshotFromSupabase(false);
+   try { const sp = safeGetStorage('awadeno_print_settings_v1', null); if (sp && typeof sp === 'object') AWADENO.printSettings = { ...AWADENO.printSettings, ...sp }; } catch (_) {}
+   try {
+     loadLocalData();
+     pullSnapshotFromSupabase(false);
+   } catch (err) {
+     console.error('AWADENO init error:', err);
+   }
+   const safeRender = () => {
+     try {
+       renderApp();
+     } catch (err) {
+       console.error('AWADENO render error:', err);
+       const root = document.getElementById('app') || document.body;
+       if (root) {
+         root.innerHTML = `<div style="padding:20px;font-family:sans-serif;direction:rtl;color:#991b1b;background:#fef2f2;border:1px solid #fecaca;margin:16px;border-radius:10px;">
+           <h3>⚠️ خطأ أثناء رسم الواجهة</h3>
+           <pre style="white-space:pre-wrap;font-size:0.85rem;">${escHtml(err?.message || String(err))}</pre>
+         </div>`;
+       }
+     }
+   };
    if (document.readyState === 'loading') {
-     document.addEventListener('DOMContentLoaded', renderApp);
+     document.addEventListener('DOMContentLoaded', safeRender);
    } else {
-     renderApp();
+     safeRender();
    }
    
 
@@ -4186,6 +6028,11 @@ ${insights.map((ins) => `${ins.icon} **${ins.title}:** ${ins.detail}`).join('\n'
        renderApp();
        return;
      }
+     if (target.hasAttribute('data-aw-mfg-tab')) {
+       AWADENO.manufacturing.activeSubTab = target.getAttribute('data-aw-mfg-tab');
+       renderApp();
+       return;
+     }
      if (target.hasAttribute('data-aw-clear-ai')) {
        AWADENO.aiMessages = [];
        renderApp();
@@ -4218,3 +6065,5 @@ ${insights.map((ins) => `${ins.icon} **${ins.title}:** ${ins.detail}`).join('\n'
    }, true);
 
    export { AWADENO, renderApp, computeAccountStatement, computeStatementOfCashFlows, computeIncomeStatement, computeBalanceSheet };
+   
+analyzed in code
