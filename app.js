@@ -1945,8 +1945,8 @@ ${insights.map((ins) => `${ins.icon} **${ins.title}:** ${ins.detail}`).join('\n'
            <button type="button" class="aw-btn aw-btn-success" onclick="switchMainTab('treasury'); openCashVoucherModal('CASH_RECEIPT');">➕ ${isAr ? 'سند استلام نقدية' : 'Cash Receipt'}</button>
            <button type="button" class="aw-btn aw-btn-danger" onclick="switchMainTab('treasury'); openCashVoucherModal('CASH_PAYMENT');">➖ ${isAr ? 'سند صرف نقدية' : 'Cash Payment'}</button>
            <button type="button" class="aw-btn aw-btn-primary" data-aw-nav-target="accounts:income_stmt">📊 ${isAr ? 'قائمة الدخل' : 'Income Statement'}</button>
-           <button type="button" class="aw-btn aw-btn-outline" onclick="AWADENO.currentTab='reports'; AWADENO.subTabs.reports='warehouse_reports'; AWADENO.subTabs.warehouseReportType='item_card'; renderApp();">📋 ${isAr ? 'حركة صنف' : 'Item Card'}</button>
-           <button type="button" class="aw-btn aw-btn-outline" onclick="AWADENO.currentTab='reports'; AWADENO.subTabs.reports='warehouse_reports'; AWADENO.subTabs.warehouseReportType='all_stock'; renderApp();">📦 ${isAr ? 'تقرير المخازن الشامل' : 'Full Stock Ledger'}</button>
+           <button type="button" class="aw-btn aw-btn-outline" onclick="AWADENO.currentTab='reports'; AWADENO.subTabs.reports='item_card'; renderApp();">📋 ${isAr ? 'حركة صنف' : 'Item Card'}</button>
+           <button type="button" class="aw-btn aw-btn-outline" onclick="AWADENO.currentTab='reports'; AWADENO.subTabs.reports='stock_ledger'; renderApp();">📦 ${isAr ? 'تقرير المخازن الشامل' : 'Full Stock Ledger'}</button>
          </div>
        </div>
    
@@ -2491,10 +2491,10 @@ ${insights.map((ins) => `${ins.icon} **${ins.title}:** ${ins.detail}`).join('\n'
          <button type="button" class="aw-btn ${sub === 'stock_tx' ? 'aw-btn-primary' : 'aw-btn-outline'}" onclick="switchSubTab('inventory','stock_tx')">🔄 ${AWADENO.lang === 'ar' ? 'أذون المخازن' : 'Stock Vouchers'}</button>
          <button type="button" class="aw-btn ${sub === 'warehouses' ? 'aw-btn-primary' : 'aw-btn-outline'}" onclick="switchSubTab('inventory','warehouses')">🏢 ${AWADENO.lang === 'ar' ? 'تكويد المخازن' : 'Warehouses'}</button>
          <button type="button" class="aw-btn ${sub === 'items' ? 'aw-btn-primary' : 'aw-btn-outline'}" onclick="switchSubTab('inventory','items')">🏷️ ${AWADENO.lang === 'ar' ? 'تكويد الأصناف' : 'Items'}</button>
-         <button type="button" class="aw-btn aw-btn-outline" onclick="AWADENO.currentTab='reports'; AWADENO.subTabs.reports='warehouse_reports'; AWADENO.subTabs.warehouseReportType='item_card'; renderApp();">📋 ${AWADENO.lang === 'ar' ? 'حركة صنف' : 'Item Card'}</button>
-         <button type="button" class="aw-btn aw-btn-outline" onclick="AWADENO.currentTab='reports'; AWADENO.subTabs.reports='warehouse_reports'; AWADENO.subTabs.warehouseReportType='stagnant'; renderApp();">🧊 ${AWADENO.lang === 'ar' ? 'الرواكد' : 'Stagnant'}</button>
-         <button type="button" class="aw-btn aw-btn-outline" onclick="AWADENO.currentTab='reports'; AWADENO.subTabs.reports='warehouse_reports'; AWADENO.subTabs.warehouseReportType='turnover'; renderApp();">🔄 ${AWADENO.lang === 'ar' ? 'معدل الدوران' : 'Turnover'}</button>
-         <button type="button" class="aw-btn aw-btn-outline" onclick="AWADENO.currentTab='reports'; AWADENO.subTabs.reports='warehouse_reports'; AWADENO.subTabs.warehouseReportType='all_stock'; renderApp();">📊 ${AWADENO.lang === 'ar' ? 'حركات المخازن الشاملة' : 'Full Ledger'}</button>
+         <button type="button" class="aw-btn aw-btn-outline" onclick="AWADENO.currentTab='reports'; AWADENO.subTabs.reports='item_card'; renderApp();">📋 ${AWADENO.lang === 'ar' ? 'حركة صنف' : 'Item Card'}</button>
+         <button type="button" class="aw-btn aw-btn-outline" onclick="AWADENO.currentTab='reports'; AWADENO.subTabs.reports='stagnant'; renderApp();">🧊 ${AWADENO.lang === 'ar' ? 'الرواكد' : 'Stagnant'}</button>
+         <button type="button" class="aw-btn aw-btn-outline" onclick="AWADENO.currentTab='reports'; AWADENO.subTabs.reports='turnover'; renderApp();">🔄 ${AWADENO.lang === 'ar' ? 'معدل الدوران' : 'Turnover'}</button>
+         <button type="button" class="aw-btn aw-btn-outline" onclick="AWADENO.currentTab='reports'; AWADENO.subTabs.reports='stock_ledger'; renderApp();">📊 ${AWADENO.lang === 'ar' ? 'حركات المخازن الشاملة' : 'Full Ledger'}</button>
        </div>
    
        ${sub === 'balances' ? `
@@ -3312,12 +3312,7 @@ ${insights.map((ins) => `${ins.icon} **${ins.title}:** ${ins.detail}`).join('\n'
 
    function renderUnifiedReportsHub() {
      const isAr = AWADENO.lang === 'ar';
-     let sub = AWADENO.subTabs.reports || 'hub';
-     if (['item_card', 'stagnant', 'turnover', 'stock_ledger'].includes(sub)) {
-       AWADENO.subTabs.warehouseReportType = sub === 'stock_ledger' ? 'all_stock' : sub;
-       sub = 'warehouse_reports';
-       AWADENO.subTabs.reports = 'warehouse_reports';
-     }
+     const sub = AWADENO.subTabs.reports || 'hub';
      const isFinDet = AWADENO.financialReportMode === 'DETAILED';
      const isStkDet = AWADENO.stockLedgerFilters.mode === 'DETAILED';
 
@@ -4346,10 +4341,71 @@ ${insights.map((ins) => `${ins.icon} **${ins.title}:** ${ins.detail}`).join('\n'
      renderApp();
    };
 
-   window.updateRegDraftField = function (field, value) {
+   function syncDraftFromDom() {
+     if (!AWADENO.regPage || !AWADENO.regPage.active) return;
+     const kind = AWADENO.regPage.kind;
+     const d = AWADENO.regPage.draft || {};
+
+     if (kind === 'COMMERCIAL') {
+       if ($('doc-type')) d.type = $('doc-type').value;
+       if ($('doc-date')) d.date = $('doc-date').value;
+       if ($('doc-partner')) d.entityId = $('doc-partner').value;
+       if ($('doc-wh')) d.warehouseId = $('doc-wh').value;
+       if ($('doc-item')) d.itemId = $('doc-item').value;
+       if ($('doc-qty')) d.qty = $('doc-qty').value;
+       if ($('doc-price')) d.unitPrice = $('doc-price').value;
+       if ($('doc-disc')) d.discount = $('doc-disc').value;
+       if ($('doc-vat')) d.vatRate = $('doc-vat').value;
+       if ($('doc-wht')) d.whtRate = $('doc-wht').value;
+       if ($('doc-notes')) d.notes = $('doc-notes').value;
+     } else if (kind === 'STOCK') {
+       if ($('stk-type')) d.type = $('stk-type').value;
+       if ($('stk-date')) d.date = $('stk-date').value;
+       if ($('stk-wh')) d.warehouseId = $('stk-wh').value;
+       if ($('stk-item')) d.itemId = $('stk-item').value;
+       if ($('stk-qty')) d.qty = $('stk-qty').value;
+       if ($('stk-price')) d.unitPrice = $('stk-price').value;
+     } else if (kind === 'VOUCHER') {
+       if ($('vch-type')) d.type = $('vch-type').value;
+       if ($('vch-date')) d.date = $('vch-date').value;
+       if ($('vch-treasury-input')) {
+         d.treasuryDisplay = $('vch-treasury-input').value;
+         d.treasuryAccount = extractAccountCodeFromInput(d.treasuryDisplay);
+       }
+       if ($('vch-contra-input')) {
+         d.contraDisplay = $('vch-contra-input').value;
+         d.contraAccount = extractAccountCodeFromInput(d.contraDisplay);
+       }
+       if ($('vch-amount')) d.amount = $('vch-amount').value;
+       if ($('vch-notes')) d.notes = $('vch-notes').value;
+     } else if (kind === 'JOURNAL') {
+       if ($('je-date')) d.date = $('je-date').value;
+       if ($('je-dr-input')) {
+         d.drDisplay = $('je-dr-input').value;
+         d.drCode = extractAccountCodeFromInput(d.drDisplay);
+       }
+       if ($('je-cr-input')) {
+         d.crDisplay = $('je-cr-input').value;
+         d.crCode = extractAccountCodeFromInput(d.crDisplay);
+       }
+       if ($('je-amount')) d.amount = $('je-amount').value;
+       if ($('je-desc')) d.description = $('je-desc').value;
+     }
+     AWADENO.regPage.draft = d;
+   }
+
+   window.updateRegDraftField = function (field, value, rerender = false) {
      if (!AWADENO.regPage.draft) AWADENO.regPage.draft = {};
      AWADENO.regPage.draft[field] = value;
-     renderApp();
+     syncDraftFromDom();
+     if (rerender) {
+       renderApp();
+       return;
+     }
+     const box = $('aw-live-preview-panel');
+     if (box) {
+       box.innerHTML = renderRegSidePreviewHtml();
+     }
    };
 
    function computeCommercialDraftPreview(d) {
@@ -4465,6 +4521,71 @@ ${insights.map((ins) => `${ins.icon} **${ins.title}:** ${ins.detail}`).join('\n'
      `;
    }
 
+   function renderRegSidePreviewHtml() {
+     const isAr = AWADENO.lang === 'ar';
+     const kind = AWADENO.regPage.kind;
+     const d = AWADENO.regPage.draft || {};
+
+     if (kind === 'COMMERCIAL') {
+       const prev = computeCommercialDraftPreview(d);
+       const selectedItem = AWADENO.items.find((i) => i.id === d.itemId);
+       const selectedWh = AWADENO.warehouses.find((w) => w.id === d.warehouseId);
+       const selectedPartner = AWADENO.entities.find((e) => e.id === d.entityId);
+       return `
+         <div class="aw-card" style="padding:16px;border-inline-start:4px solid #0284c7;">
+           <h4 style="margin:0 0 10px 0;">🧾 ${isAr ? 'ملخص الفاتورة التفصيلي أثناء التسجيل' : 'Detailed Invoice Breakdown'}</h4>
+           <div style="display:grid;gap:6px;font-size:0.86rem;">
+             <div style="display:flex;justify-content:space-between;"><span>${isAr ? 'الجهة:' : 'Partner:'}</span><strong>${escHtml(selectedPartner?.name || '—')}</strong></div>
+             <div style="display:flex;justify-content:space-between;"><span>${isAr ? 'الصنف / المخزن:' : 'Item / WH:'}</span><strong>${escHtml(selectedItem?.name || '—')} (${escHtml(selectedWh?.name || '—')})</strong></div>
+             <div style="display:flex;justify-content:space-between;"><span>${isAr ? 'الإجمالي الفرعي (الكمية × السعر):' : 'Subtotal:'}</span><strong>${fmtNum(prev.subtotal)} EGP</strong></div>
+             <div style="display:flex;justify-content:space-between;"><span>${isAr ? 'الخصم التجاري:' : 'Discount:'}</span><span>-${fmtNum(Number(d.discount || 0))} EGP</span></div>
+             <div style="display:flex;justify-content:space-between;"><span>${isAr ? 'ضريبة القيمة المضافة:' : 'VAT:'}</span><span>+${fmtNum(prev.vatAmount)} EGP</span></div>
+             ${prev.whtAmount > 0 ? `<div style="display:flex;justify-content:space-between;color:#f59e0b;font-weight:700;"><span>${isAr ? `خصم ضريبة المنبع (${Number(d.whtRate || 0)}%):` : `WHT (${Number(d.whtRate || 0)}%):`}</span><span>-${fmtNum(prev.whtAmount)} EGP</span></div>` : ''}
+             <div style="display:flex;justify-content:space-between;padding-top:8px;border-top:1px solid var(--border);font-size:1.05rem;font-weight:800;color:#10b981;">
+               <span>${isAr ? 'صافي قيمة الفاتورة:' : 'Net Invoice Total:'}</span>
+               <span>${fmtNum(prev.grandTotal)} EGP</span>
+             </div>
+           </div>
+         </div>
+         ${renderJournalPreviewBox(prev.lines, prev.totalDebit, prev.totalCredit, isAr)}
+       `;
+     }
+
+     if (kind === 'STOCK') {
+       const prev = computeCommercialDraftPreview({ ...d, domain: 'INVENTORY', discount: 0, vatRate: 0, whtRate: 0 });
+       return renderJournalPreviewBox(prev.lines, prev.totalDebit, prev.totalCredit, isAr);
+     }
+
+     if (kind === 'VOUCHER') {
+       const isRec = (d.type || 'CASH_RECEIPT') === 'CASH_RECEIPT';
+       const amt = Number(d.amount || 0);
+       const trCode = extractAccountCodeFromInput(d.treasuryDisplay || d.treasuryAccount || '1101');
+       const crCode = extractAccountCodeFromInput(d.contraDisplay || d.contraAccount || '');
+       const memoTxt = d.notes || (isRec ? 'سند استلام نقدية' : 'سند صرف نقدية');
+       const lines = (amt > 0 && trCode && crCode && trCode !== crCode)
+         ? (isRec
+             ? [{ accountCode: trCode, debit: amt, credit: 0, memo: memoTxt }, { accountCode: crCode, debit: 0, credit: amt, memo: memoTxt }]
+             : [{ accountCode: crCode, debit: amt, credit: 0, memo: memoTxt }, { accountCode: trCode, debit: 0, credit: amt, memo: memoTxt }])
+         : [];
+       const tot = amt > 0 && lines.length ? amt : 0;
+       return renderJournalPreviewBox(lines, tot, tot, isAr);
+     }
+
+     if (kind === 'JOURNAL') {
+       const amt = Number(d.amount || 0);
+       const drCode = extractAccountCodeFromInput(d.drDisplay || d.drCode || '');
+       const crCode = extractAccountCodeFromInput(d.crDisplay || d.crCode || '');
+       const desc = d.description || (isAr ? 'قيد يومية يدوي' : 'Manual Journal Entry');
+       const lines = (amt > 0 && drCode && crCode && drCode !== crCode)
+         ? [{ accountCode: drCode, debit: amt, credit: 0, memo: desc }, { accountCode: crCode, debit: 0, credit: amt, memo: desc }]
+         : [];
+       const tot = amt > 0 && lines.length ? amt : 0;
+       return renderJournalPreviewBox(lines, tot, tot, isAr);
+     }
+
+     return '';
+   }
+
    function renderRegistrationPageView() {
      const isAr = AWADENO.lang === 'ar';
      const kind = AWADENO.regPage.kind;
@@ -4486,11 +4607,6 @@ ${insights.map((ins) => `${ins.icon} **${ins.title}:** ${ins.detail}`).join('\n'
              { code: 'PURCHASE_RETURN', label: isAr ? 'مردود مشتريات (-)' : 'Purchase Return (-)' }
            ];
 
-       const prev = computeCommercialDraftPreview(d);
-       const selectedItem = AWADENO.items.find((i) => i.id === d.itemId);
-       const selectedWh = AWADENO.warehouses.find((w) => w.id === d.warehouseId);
-       const selectedPartner = AWADENO.entities.find((e) => e.id === d.entityId);
-
        return `
          <div class="aw-card" style="padding:18px;margin-bottom:14px;border-inline-start:4px solid var(--accent);">
            <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;">
@@ -4508,18 +4624,18 @@ ${insights.map((ins) => `${ins.icon} **${ins.title}:** ${ins.detail}`).join('\n'
              <div style="display:grid;gap:10px;">
                <div>
                  <label style="display:block;font-size:0.78rem;margin-bottom:4px;">${isAr ? 'نوع المستند:' : 'Document Type:'}</label>
-                 <select id="doc-type" class="aw-input" onchange="updateRegDraftField('type', this.value)">
+                 <select id="doc-type" class="aw-input" onchange="updateRegDraftField('type', this.value, false)">
                    ${types.map((tp) => `<option value="${tp.code}" ${d.type === tp.code ? 'selected' : ''}>${tp.label}</option>`).join('')}
                  </select>
                </div>
                <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
                  <div>
                    <label style="display:block;font-size:0.78rem;margin-bottom:4px;">${isAr ? 'التاريخ:' : 'Date:'}</label>
-                   <input id="doc-date" type="date" class="aw-input" value="${escHtml(d.date || new Date().toISOString().slice(0, 10))}" onchange="updateRegDraftField('date', this.value)" />
+                   <input id="doc-date" type="date" class="aw-input" value="${escHtml(d.date || new Date().toISOString().slice(0, 10))}" onchange="updateRegDraftField('date', this.value, false)" />
                  </div>
                  <div>
                    <label style="display:block;font-size:0.78rem;margin-bottom:4px;">${isAr ? (isSales ? 'العميل:' : 'المورد:') : 'Partner:'}</label>
-                   <select id="doc-partner" class="aw-input" onchange="updateRegDraftField('entityId', this.value)">
+                   <select id="doc-partner" class="aw-input" onchange="updateRegDraftField('entityId', this.value, false)">
                      <option value="">${isAr ? '— اختياري —' : '— Optional —'}</option>
                      ${AWADENO.entities.filter((e) => e.type === (isSales ? 'CUSTOMER' : 'SUPPLIER')).map((p) => `<option value="${p.id}" ${d.entityId === p.id ? 'selected' : ''}>${escHtml(p.code)} — ${escHtml(p.name)}</option>`).join('')}
                    </select>
@@ -4528,13 +4644,13 @@ ${insights.map((ins) => `${ins.icon} **${ins.title}:** ${ins.detail}`).join('\n'
                <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
                  <div>
                    <label style="display:block;font-size:0.78rem;margin-bottom:4px;">${isAr ? 'المخزن:' : 'Warehouse:'}</label>
-                   <select id="doc-wh" class="aw-input" onchange="updateRegDraftField('warehouseId', this.value)">
+                   <select id="doc-wh" class="aw-input" onchange="updateRegDraftField('warehouseId', this.value, false)">
                      ${AWADENO.warehouses.map((w) => `<option value="${w.id}" ${d.warehouseId === w.id ? 'selected' : ''}>${w.code} — ${escHtml(w.name)}</option>`).join('')}
                    </select>
                  </div>
                  <div>
                    <label style="display:block;font-size:0.78rem;margin-bottom:4px;">${isAr ? 'الصنف:' : 'Item:'}</label>
-                   <select id="doc-item" class="aw-input" onchange="updateRegDraftField('itemId', this.value)">
+                   <select id="doc-item" class="aw-input" onchange="updateRegDraftField('itemId', this.value, false)">
                      ${AWADENO.items.map((it) => `<option value="${it.id}" ${d.itemId === it.id ? 'selected' : ''}>${it.code} — ${escHtml(it.name)}</option>`).join('')}
                    </select>
                  </div>
@@ -4542,30 +4658,30 @@ ${insights.map((ins) => `${ins.icon} **${ins.title}:** ${ins.detail}`).join('\n'
                <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px;">
                  <div>
                    <label style="display:block;font-size:0.78rem;margin-bottom:4px;">${isAr ? 'الكمية:' : 'Qty:'}</label>
-                   <input id="doc-qty" type="number" step="0.01" class="aw-input" value="${escHtml(d.qty ?? '')}" oninput="updateRegDraftField('qty', this.value)" />
+                   <input id="doc-qty" type="number" step="0.01" class="aw-input" value="${escHtml(d.qty ?? '')}" oninput="updateRegDraftField('qty', this.value, false)" />
                  </div>
                  <div>
                    <label style="display:block;font-size:0.78rem;margin-bottom:4px;">${isAr ? 'سعر الوحدة:' : 'Unit Price:'}</label>
-                   <input id="doc-price" type="number" step="0.01" class="aw-input" value="${escHtml(d.unitPrice ?? '')}" oninput="updateRegDraftField('unitPrice', this.value)" />
+                   <input id="doc-price" type="number" step="0.01" class="aw-input" value="${escHtml(d.unitPrice ?? '')}" oninput="updateRegDraftField('unitPrice', this.value, false)" />
                  </div>
                  <div>
                    <label style="display:block;font-size:0.78rem;margin-bottom:4px;">${isAr ? 'خصم تجاري:' : 'Discount:'}</label>
-                   <input id="doc-disc" type="number" step="0.01" class="aw-input" value="${escHtml(d.discount ?? 0)}" oninput="updateRegDraftField('discount', this.value)" />
+                   <input id="doc-disc" type="number" step="0.01" class="aw-input" value="${escHtml(d.discount ?? 0)}" oninput="updateRegDraftField('discount', this.value, false)" />
                  </div>
                </div>
                <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
                  <div>
                    <label style="display:block;font-size:0.78rem;margin-bottom:4px;">${isAr ? 'ضريبة القيمة المضافة VAT (%):' : 'VAT (%):'}</label>
-                   <input id="doc-vat" type="number" step="0.01" class="aw-input" value="${escHtml(d.vatRate ?? 14)}" oninput="updateRegDraftField('vatRate', this.value)" />
+                   <input id="doc-vat" type="number" step="0.01" class="aw-input" value="${escHtml(d.vatRate ?? 14)}" oninput="updateRegDraftField('vatRate', this.value, false)" />
                  </div>
                  <div>
                    <label style="display:block;font-size:0.78rem;margin-bottom:4px;">${isAr ? 'خصم ضريبة المنبع (% إن وجدت):' : 'Withholding Tax WHT (%):'}</label>
-                   <input id="doc-wht" type="number" step="0.01" class="aw-input" value="${escHtml(d.whtRate ?? 0)}" placeholder="0" oninput="updateRegDraftField('whtRate', this.value)" />
+                   <input id="doc-wht" type="number" step="0.01" class="aw-input" value="${escHtml(d.whtRate ?? 0)}" placeholder="0" oninput="updateRegDraftField('whtRate', this.value, false)" />
                  </div>
                </div>
                <div>
                  <label style="display:block;font-size:0.78rem;margin-bottom:4px;">${isAr ? 'البيان / ملاحظات الفاتورة:' : 'Notes / Description:'}</label>
-                 <input id="doc-notes" type="text" class="aw-input" value="${escHtml(d.notes || '')}" oninput="updateRegDraftField('notes', this.value)" />
+                 <input id="doc-notes" type="text" class="aw-input" value="${escHtml(d.notes || '')}" oninput="updateRegDraftField('notes', this.value, false)" />
                </div>
                <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:8px;">
                  <button type="button" class="aw-btn aw-btn-outline" onclick="closeRegistrationPage()">${t('cancelBtn')}</button>
@@ -4574,31 +4690,14 @@ ${insights.map((ins) => `${ins.icon} **${ins.title}:** ${ins.detail}`).join('\n'
              </div>
            </div>
 
-           <div style="display:grid;gap:14px;">
-             <div class="aw-card" style="padding:16px;border-inline-start:4px solid #0284c7;">
-               <h4 style="margin:0 0 10px 0;">🧾 ${isAr ? 'ملخص الفاتورة التفصيلي أثناء التسجيل' : 'Detailed Invoice Breakdown'}</h4>
-               <div style="display:grid;gap:6px;font-size:0.86rem;">
-                 <div style="display:flex;justify-content:space-between;"><span>${isAr ? 'الجهة:' : 'Partner:'}</span><strong>${escHtml(selectedPartner?.name || '—')}</strong></div>
-                 <div style="display:flex;justify-content:space-between;"><span>${isAr ? 'الصنف / المخزن:' : 'Item / WH:'}</span><strong>${escHtml(selectedItem?.name || '—')} (${escHtml(selectedWh?.name || '—')})</strong></div>
-                 <div style="display:flex;justify-content:space-between;"><span>${isAr ? 'الإجمالي الفرعي (الكمية × السعر):' : 'Subtotal:'}</span><strong>${fmtNum(prev.subtotal)} EGP</strong></div>
-                 <div style="display:flex;justify-content:space-between;"><span>${isAr ? 'الخصم التجاري:' : 'Discount:'}</span><span>-${fmtNum(Number(d.discount || 0))} EGP</span></div>
-                 <div style="display:flex;justify-content:space-between;"><span>${isAr ? 'ضريبة القيمة المضافة:' : 'VAT:'}</span><span>+${fmtNum(prev.vatAmount)} EGP</span></div>
-                 ${prev.whtAmount > 0 ? `<div style="display:flex;justify-content:space-between;color:#f59e0b;font-weight:700;"><span>${isAr ? `خصم ضريبة المنبع (${Number(d.whtRate || 0)}%):` : `WHT (${Number(d.whtRate || 0)}%):`}</span><span>-${fmtNum(prev.whtAmount)} EGP</span></div>` : ''}
-                 <div style="display:flex;justify-content:space-between;padding-top:8px;border-top:1px solid var(--border);font-size:1.05rem;font-weight:800;color:#10b981;">
-                   <span>${isAr ? 'صافي قيمة الفاتورة:' : 'Net Invoice Total:'}</span>
-                   <span>${fmtNum(prev.grandTotal)} EGP</span>
-                 </div>
-               </div>
-             </div>
-
-             ${renderJournalPreviewBox(prev.lines, prev.totalDebit, prev.totalCredit, isAr)}
+           <div id="aw-live-preview-panel" style="display:grid;gap:14px;">
+             ${renderRegSidePreviewHtml()}
            </div>
          </div>
        `;
      }
 
      if (kind === 'STOCK') {
-       const prev = computeCommercialDraftPreview({ ...d, domain: 'INVENTORY', discount: 0, vatRate: 0, whtRate: 0 });
        return `
          <div class="aw-card" style="padding:18px;margin-bottom:14px;border-inline-start:4px solid var(--accent);">
            <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;">
@@ -4611,41 +4710,36 @@ ${insights.map((ins) => `${ins.icon} **${ins.title}:** ${ins.detail}`).join('\n'
          </div>
          <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(340px,1fr));gap:14px;align-items:start;">
            <div class="aw-card" style="padding:18px;display:grid;gap:10px;">
-             <select id="stk-type" class="aw-input" onchange="updateRegDraftField('type', this.value)">
+             <select id="stk-type" class="aw-input" onchange="updateRegDraftField('type', this.value, false)">
                <option value="IN" ${d.type === 'IN' ? 'selected' : ''}>${isAr ? 'إذن إضافة مخزنية (+)' : 'Stock In (+)'}</option>
                <option value="OUT" ${d.type === 'OUT' ? 'selected' : ''}>${isAr ? 'إذن صرف مخزني (-)' : 'Stock Out (-)'}</option>
                <option value="DEPT_RETURN" ${d.type === 'DEPT_RETURN' ? 'selected' : ''}>${isAr ? 'مرتجع من الأقسام (+)' : 'Dept Return (+)'}</option>
              </select>
-             <input id="stk-date" type="date" class="aw-input" value="${escHtml(d.date || new Date().toISOString().slice(0, 10))}" onchange="updateRegDraftField('date', this.value)" />
-             <select id="stk-wh" class="aw-input" onchange="updateRegDraftField('warehouseId', this.value)">
+             <input id="stk-date" type="date" class="aw-input" value="${escHtml(d.date || new Date().toISOString().slice(0, 10))}" onchange="updateRegDraftField('date', this.value, false)" />
+             <select id="stk-wh" class="aw-input" onchange="updateRegDraftField('warehouseId', this.value, false)">
                ${AWADENO.warehouses.map((w) => `<option value="${w.id}" ${d.warehouseId === w.id ? 'selected' : ''}>${w.code} — ${escHtml(w.name)}</option>`).join('')}
              </select>
-             <select id="stk-item" class="aw-input" onchange="updateRegDraftField('itemId', this.value)">
+             <select id="stk-item" class="aw-input" onchange="updateRegDraftField('itemId', this.value, false)">
                ${AWADENO.items.map((it) => `<option value="${it.id}" ${d.itemId === it.id ? 'selected' : ''}>${it.code} — ${escHtml(it.name)}</option>`).join('')}
              </select>
-             <input id="stk-qty" type="number" step="0.01" class="aw-input" value="${escHtml(d.qty ?? '')}" placeholder="${isAr ? 'الكمية' : 'Qty'}" oninput="updateRegDraftField('qty', this.value)" />
-             <input id="stk-price" type="number" step="0.01" class="aw-input" value="${escHtml(d.unitPrice ?? '')}" placeholder="${isAr ? 'التكلفة' : 'Unit Cost'}" oninput="updateRegDraftField('unitPrice', this.value)" />
+             <input id="stk-qty" type="number" step="0.01" class="aw-input" value="${escHtml(d.qty ?? '')}" placeholder="${isAr ? 'الكمية' : 'Qty'}" oninput="updateRegDraftField('qty', this.value, false)" />
+             <input id="stk-price" type="number" step="0.01" class="aw-input" value="${escHtml(d.unitPrice ?? '')}" placeholder="${isAr ? 'التكلفة' : 'Unit Cost'}" oninput="updateRegDraftField('unitPrice', this.value, false)" />
              <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:8px;">
                <button type="button" class="aw-btn aw-btn-outline" onclick="closeRegistrationPage()">${t('cancelBtn')}</button>
                <button type="button" class="aw-btn aw-btn-primary" onclick="submitStockVoucherModal('${d.id || ''}')">${t('saveBtn')}</button>
              </div>
            </div>
-           ${renderJournalPreviewBox(prev.lines, prev.totalDebit, prev.totalCredit, isAr)}
+           <div id="aw-live-preview-panel" style="display:grid;gap:14px;">
+             ${renderRegSidePreviewHtml()}
+           </div>
          </div>
        `;
      }
 
      if (kind === 'VOUCHER') {
        const isRec = (d.type || 'CASH_RECEIPT') === 'CASH_RECEIPT';
-       const amt = Number(d.amount || 0);
        const trCode = extractAccountCodeFromInput(d.treasuryDisplay || d.treasuryAccount || '1101');
        const crCode = extractAccountCodeFromInput(d.contraDisplay || d.contraAccount || '');
-       const lines = (amt > 0 && trCode && crCode && trCode !== crCode)
-         ? (isRec
-             ? [{ accountCode: trCode, debit: amt, credit: 0, memo: d.notes || 'سند استلام نقدية' }, { accountCode: crCode, debit: 0, credit: amt, memo: d.notes || 'سند استلام نقدية' }]
-             : [{ accountCode: crCode, debit: amt, credit: 0, memo: d.notes || 'سند صرف نقدية' }, { accountCode: trCode, debit: 0, credit: amt, memo: d.notes || 'سند صرف نقدية' }])
-         : [];
-       const tot = amt > 0 && lines.length ? amt : 0;
 
        return `
          <div class="aw-card" style="padding:18px;margin-bottom:14px;border-inline-start:4px solid var(--accent);">
@@ -4658,35 +4752,31 @@ ${insights.map((ins) => `${ins.icon} **${ins.title}:** ${ins.detail}`).join('\n'
            </div>
          </div>
          <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(340px,1fr));gap:14px;align-items:start;">
-           <div class="aw-card" style="padding:18px;display:grid;gap:10px;">
-             <select id="vch-type" class="aw-input" onchange="updateRegDraftField('type', this.value)">
+           <div class="aw-card" style="padding:18px;display:grid;gap:10px;" oninput="updateRegDraftField('amount', $('vch-amount')?.value ?? '', false)" onchange="updateRegDraftField('amount', $('vch-amount')?.value ?? '', false)">
+             <select id="vch-type" class="aw-input" onchange="updateRegDraftField('type', this.value, false)">
                <option value="CASH_RECEIPT" ${isRec ? 'selected' : ''}>${isAr ? 'سند استلام نقدية' : 'Cash Receipt'}</option>
                <option value="CASH_PAYMENT" ${!isRec ? 'selected' : ''}>${isAr ? 'سند صرف نقدية' : 'Cash Payment'}</option>
              </select>
-             <input id="vch-date" type="date" class="aw-input" value="${escHtml(d.date || new Date().toISOString().slice(0, 10))}" onchange="updateRegDraftField('date', this.value)" />
+             <input id="vch-date" type="date" class="aw-input" value="${escHtml(d.date || new Date().toISOString().slice(0, 10))}" onchange="updateRegDraftField('date', this.value, false)" />
              ${renderAccountSearchInput('vch-treasury-input', trCode, isAr ? 'حساب الخزينة / البنك:' : 'Cash/Bank Account:')}
              ${renderAccountSearchInput('vch-contra-input', crCode, isAr ? 'الحساب المقابل:' : 'Contra GL Account:')}
-             <input id="vch-amount" type="number" step="0.01" class="aw-input" value="${escHtml(d.amount ?? '')}" placeholder="${isAr ? 'المبلغ (EGP)' : 'Amount'}" oninput="updateRegDraftField('amount', this.value); updateRegDraftField('treasuryDisplay', $('vch-treasury-input')?.value || ''); updateRegDraftField('contraDisplay', $('vch-contra-input')?.value || '');" />
-             <input id="vch-notes" type="text" class="aw-input" value="${escHtml(d.notes || '')}" placeholder="${isAr ? 'البيان / الشرح' : 'Notes'}" oninput="updateRegDraftField('notes', this.value)" />
+             <input id="vch-amount" type="number" step="0.01" class="aw-input" value="${escHtml(d.amount ?? '')}" placeholder="${isAr ? 'المبلغ (EGP)' : 'Amount'}" oninput="updateRegDraftField('amount', this.value, false)" />
+             <input id="vch-notes" type="text" class="aw-input" value="${escHtml(d.notes || '')}" placeholder="${isAr ? 'البيان / الشرح' : 'Notes'}" oninput="updateRegDraftField('notes', this.value, false)" />
              <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:8px;">
                <button type="button" class="aw-btn aw-btn-outline" onclick="closeRegistrationPage()">${t('cancelBtn')}</button>
                <button type="button" class="aw-btn aw-btn-primary" onclick="submitCashVoucherModal('${d.id || ''}')">${t('saveBtn')}</button>
              </div>
            </div>
-           ${renderJournalPreviewBox(lines, tot, tot, isAr)}
+           <div id="aw-live-preview-panel" style="display:grid;gap:14px;">
+             ${renderRegSidePreviewHtml()}
+           </div>
          </div>
        `;
      }
 
      if (kind === 'JOURNAL') {
-       const amt = Number(d.amount || 0);
        const drCode = extractAccountCodeFromInput(d.drDisplay || d.drCode || '');
        const crCode = extractAccountCodeFromInput(d.crDisplay || d.crCode || '');
-       const desc = d.description || (isAr ? 'قيد يومية يدوي' : 'Manual Journal Entry');
-       const lines = (amt > 0 && drCode && crCode && drCode !== crCode)
-         ? [{ accountCode: drCode, debit: amt, credit: 0, memo: desc }, { accountCode: crCode, debit: 0, credit: amt, memo: desc }]
-         : [];
-       const tot = amt > 0 && lines.length ? amt : 0;
 
        return `
          <div class="aw-card" style="padding:18px;margin-bottom:14px;border-inline-start:4px solid var(--accent);">
@@ -4699,18 +4789,20 @@ ${insights.map((ins) => `${ins.icon} **${ins.title}:** ${ins.detail}`).join('\n'
            </div>
          </div>
          <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(340px,1fr));gap:14px;align-items:start;">
-           <div class="aw-card" style="padding:18px;display:grid;gap:10px;">
-             <input id="je-date" type="date" class="aw-input" value="${escHtml(d.date || new Date().toISOString().slice(0, 10))}" onchange="updateRegDraftField('date', this.value)" />
+           <div class="aw-card" style="padding:18px;display:grid;gap:10px;" oninput="updateRegDraftField('amount', $('je-amount')?.value ?? '', false)" onchange="updateRegDraftField('amount', $('je-amount')?.value ?? '', false)">
+             <input id="je-date" type="date" class="aw-input" value="${escHtml(d.date || new Date().toISOString().slice(0, 10))}" onchange="updateRegDraftField('date', this.value, false)" />
              ${renderAccountSearchInput('je-dr-input', drCode, isAr ? 'الحساب المدين:' : 'Debit Account:')}
              ${renderAccountSearchInput('je-cr-input', crCode, isAr ? 'الحساب الدائن:' : 'Credit Account:')}
-             <input id="je-amount" type="number" step="0.01" class="aw-input" value="${escHtml(d.amount ?? '')}" placeholder="${isAr ? 'المبلغ (EGP)' : 'Amount'}" oninput="updateRegDraftField('amount', this.value); updateRegDraftField('drDisplay', $('je-dr-input')?.value || ''); updateRegDraftField('crDisplay', $('je-cr-input')?.value || '');" />
-             <input id="je-desc" type="text" class="aw-input" value="${escHtml(d.description || '')}" placeholder="${isAr ? 'شرح القيد' : 'Description'}" oninput="updateRegDraftField('description', this.value)" />
+             <input id="je-amount" type="number" step="0.01" class="aw-input" value="${escHtml(d.amount ?? '')}" placeholder="${isAr ? 'المبلغ (EGP)' : 'Amount'}" oninput="updateRegDraftField('amount', this.value, false)" />
+             <input id="je-desc" type="text" class="aw-input" value="${escHtml(d.description || '')}" placeholder="${isAr ? 'شرح القيد' : 'Description'}" oninput="updateRegDraftField('description', this.value, false)" />
              <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:8px;">
                <button type="button" class="aw-btn aw-btn-outline" onclick="closeRegistrationPage()">${t('cancelBtn')}</button>
                <button type="button" class="aw-btn aw-btn-primary" onclick="submitManualJournalModal('${d.editId || ''}')">${t('saveBtn')}</button>
              </div>
            </div>
-           ${renderJournalPreviewBox(lines, tot, tot, isAr)}
+           <div id="aw-live-preview-panel" style="display:grid;gap:14px;">
+             ${renderRegSidePreviewHtml()}
+           </div>
          </div>
        `;
      }
@@ -6427,4 +6519,5 @@ ${insights.map((ins) => `${ins.icon} **${ins.title}:** ${ins.detail}`).join('\n'
    }, true);
 
    export { AWADENO, renderApp, computeAccountStatement, computeStatementOfCashFlows, computeIncomeStatement, computeBalanceSheet };
- analyzed in code
+   
+analyzed in code
