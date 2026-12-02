@@ -562,6 +562,121 @@ app
      }
    }
    
+
+   if (!AWADENO.backupConfig) {
+     AWADENO.backupConfig = {
+       autoLocalSnapshot: true,
+       autoLocalFileDownload: false,
+       autoGoogleDriveSync: true,
+       googleDriveWebhookUrl: '',
+       lastDeviceBackupAt: '',
+       lastDriveBackupAt: '',
+       lastDriveStatus: 'READY'
+     };
+   }
+
+   try {
+     const savedBkpCfg = safeGetStorage('awadeno_backup_config_v1', null);
+     if (savedBkpCfg && typeof savedBkpCfg === 'object') {
+       AWADENO.backupConfig = { ...AWADENO.backupConfig, ...savedBkpCfg };
+     }
+   } catch (_) {}
+
+   function buildFullBackupPayload() {
+     return {
+       exportedAt: new Date().toISOString(),
+       app: 'AWADENO ERP',
+       accounts: AWADENO.accounts,
+       journalEntries: AWADENO.journalEntries,
+       cashVouchers: AWADENO.cashVouchers,
+       warehouses: AWADENO.warehouses,
+       items: AWADENO.items,
+       entities: AWADENO.entities,
+       transactions: AWADENO.transactions,
+       manufacturing: AWADENO.manufacturing,
+       sectors: AWADENO.sectors,
+       systemUsers: AWADENO.systemUsers
+     };
+   }
+
+   window.saveBackupSettings = function ({ autoLocalSnapshot, autoLocalFileDownload, autoGoogleDriveSync, googleDriveWebhookUrl }) {
+     if (!guardAction('settings_manage', 'إعدادات النسخ الاحتياطي')) return false;
+     AWADENO.backupConfig = {
+       ...AWADENO.backupConfig,
+       autoLocalSnapshot: Boolean(autoLocalSnapshot),
+       autoLocalFileDownload: Boolean(autoLocalFileDownload),
+       autoGoogleDriveSync: Boolean(autoGoogleDriveSync),
+       googleDriveWebhookUrl: String(googleDriveWebhookUrl || '').trim()
+     };
+     safeSetStorage('awadeno_backup_config_v1', AWADENO.backupConfig);
+     renderApp();
+     alert(AWADENO.lang === 'ar' ? '✅ تم حفظ إعدادات النسخ الاحتياطي للجهاز وجوجل درايف.' : '✅ Backup settings saved.');
+     return true;
+   };
+
+   window.syncBackupToGoogleDriveNow = async function (showAlert = false) {
+     const cfg = AWADENO.backupConfig || {};
+     const url = String(cfg.googleDriveWebhookUrl || '').trim();
+     const payload = buildFullBackupPayload();
+
+     if (!url) {
+       AWADENO.backupConfig.lastDriveStatus = 'NO_URL';
+       if (showAlert) {
+         alert(AWADENO.lang === 'ar'
+           ? 'يرجى إدخال رابط Google Drive (Apps Script / Webhook URL) أولاً في الإعدادات.'
+           : 'Please enter a Google Drive webhook/Apps Script URL first.');
+       }
+       return false;
+     }
+
+     try {
+       const res = await fetch(url, {
+         method: 'POST',
+         mode: 'no-cors',
+         headers: { 'Content-Type': 'application/json' },
+         body: JSON.stringify({
+           source: 'AWADENO_ERP_AUTO_BACKUP',
+           fileName: `AWADENO_Drive_Backup_${new Date().toISOString().slice(0, 10)}.json`,
+           backup: payload
+         })
+       });
+       AWADENO.backupConfig.lastDriveBackupAt = new Date().toLocaleString();
+       AWADENO.backupConfig.lastDriveStatus = 'SENT';
+       safeSetStorage('awadeno_backup_config_v1', AWADENO.backupConfig);
+       if (showAlert) {
+         alert(AWADENO.lang === 'ar' ? '☁️ تم إرسال النسخة الاحتياطية إلى جوجل درايف بنجاح.' : '☁️ Backup sent to Google Drive.');
+       }
+       return Boolean(res);
+     } catch (err) {
+       AWADENO.backupConfig.lastDriveStatus = 'ERROR';
+       if (showAlert) {
+         alert((AWADENO.lang === 'ar' ? 'تعذر الإرسال إلى جوجل درايف: ' : 'Drive sync failed: ') + String(err?.message || err));
+       }
+       return false;
+     }
+   };
+
+   function runAutoBackupsAfterSave() {
+     const cfg = AWADENO.backupConfig || {};
+     const payload = buildFullBackupPayload();
+
+     if (cfg.autoLocalSnapshot !== false) {
+       try {
+         localStorage.setItem('awadeno_latest_device_backup_v1', JSON.stringify(payload));
+         AWADENO.backupConfig.lastDeviceBackupAt = new Date().toLocaleString();
+         safeSetStorage('awadeno_backup_config_v1', AWADENO.backupConfig);
+       } catch (_) {}
+     }
+
+     if (cfg.autoLocalFileDownload && typeof window.downloadJsonBackup === 'function') {
+       try { window.downloadJsonBackup(); } catch (_) {}
+     }
+
+     if (cfg.autoGoogleDriveSync !== false && cfg.googleDriveWebhookUrl) {
+       window.syncBackupToGoogleDriveNow(false).catch(() => {});
+     }
+   }
+
    function persistAllData() {
      safeSetStorage(STORAGE_KEYS.accounts, AWADENO.accounts);
      safeSetStorage(STORAGE_KEYS.entries, AWADENO.journalEntries);
@@ -572,6 +687,7 @@ app
      safeSetStorage(STORAGE_KEYS.transactions, AWADENO.transactions);
      safeSetStorage(STORAGE_KEYS.manufacturing, AWADENO.manufacturing);
      safeSetStorage(STORAGE_KEYS.sectors, AWADENO.sectors);
+     runAutoBackupsAfterSave();
      pushSnapshotToSupabase(false);
    }
    
@@ -1856,8 +1972,46 @@ ${insights.map((ins) => `${ins.icon} **${ins.title}:** ${ins.detail}`).join('\n'
      renderApp();
    };
    
+   if (!AWADENO.navHistory) AWADENO.navHistory = [];
+
    window.switchMainTab = function (tabId) {
-     AWADENO.currentTab = tabId;
+     const nextTab = String(tabId || 'dashboard');
+     if (AWADENO.regPage && AWADENO.regPage.active) {
+       AWADENO.regPage.active = false;
+       AWADENO.regPage.kind = null;
+       AWADENO.regPage.draft = {};
+     }
+     if (AWADENO.currentTab && AWADENO.currentTab !== nextTab) {
+       AWADENO.navHistory.push(AWADENO.currentTab);
+       if (AWADENO.navHistory.length > 40) AWADENO.navHistory.shift();
+     }
+     AWADENO.currentTab = nextTab;
+     if (window.innerWidth <= 768) AWADENO.sidebarOpen = false;
+     renderApp();
+   };
+
+   window.goBackTab = function () {
+     if (AWADENO.regPage && AWADENO.regPage.active) {
+       closeRegistrationPage();
+       return;
+     }
+     if (Array.isArray(AWADENO.navHistory) && AWADENO.navHistory.length > 0) {
+       AWADENO.currentTab = AWADENO.navHistory.pop();
+     } else {
+       AWADENO.currentTab = 'dashboard';
+     }
+     if (window.innerWidth <= 768) AWADENO.sidebarOpen = false;
+     renderApp();
+   };
+
+   window.closeCurrentTabToDashboard = function () {
+     if (AWADENO.regPage && AWADENO.regPage.active) {
+       AWADENO.regPage.active = false;
+       AWADENO.regPage.kind = null;
+       AWADENO.regPage.draft = {};
+     }
+     AWADENO.navHistory = [];
+     AWADENO.currentTab = 'dashboard';
      if (window.innerWidth <= 768) AWADENO.sidebarOpen = false;
      renderApp();
    };
@@ -1945,8 +2099,8 @@ ${insights.map((ins) => `${ins.icon} **${ins.title}:** ${ins.detail}`).join('\n'
            <button type="button" class="aw-btn aw-btn-success" onclick="switchMainTab('treasury'); openCashVoucherModal('CASH_RECEIPT');">➕ ${isAr ? 'سند استلام نقدية' : 'Cash Receipt'}</button>
            <button type="button" class="aw-btn aw-btn-danger" onclick="switchMainTab('treasury'); openCashVoucherModal('CASH_PAYMENT');">➖ ${isAr ? 'سند صرف نقدية' : 'Cash Payment'}</button>
            <button type="button" class="aw-btn aw-btn-primary" data-aw-nav-target="accounts:income_stmt">📊 ${isAr ? 'قائمة الدخل' : 'Income Statement'}</button>
-           <button type="button" class="aw-btn aw-btn-outline" onclick="AWADENO.currentTab='reports'; AWADENO.subTabs.reports='item_card'; renderApp();">📋 ${isAr ? 'حركة صنف' : 'Item Card'}</button>
-           <button type="button" class="aw-btn aw-btn-outline" onclick="AWADENO.currentTab='reports'; AWADENO.subTabs.reports='stock_ledger'; renderApp();">📦 ${isAr ? 'تقرير المخازن الشامل' : 'Full Stock Ledger'}</button>
+           <button type="button" class="aw-btn aw-btn-outline" onclick="switchMainTab('item_card')">📋 ${isAr ? 'حركة صنف' : 'Item Card'}</button>
+           <button type="button" class="aw-btn aw-btn-outline" onclick="switchMainTab('stock_ledger')">📦 ${isAr ? 'تقرير المخازن الشامل' : 'Full Stock Ledger'}</button>
          </div>
        </div>
    
@@ -2491,10 +2645,10 @@ ${insights.map((ins) => `${ins.icon} **${ins.title}:** ${ins.detail}`).join('\n'
          <button type="button" class="aw-btn ${sub === 'stock_tx' ? 'aw-btn-primary' : 'aw-btn-outline'}" onclick="switchSubTab('inventory','stock_tx')">🔄 ${AWADENO.lang === 'ar' ? 'أذون المخازن' : 'Stock Vouchers'}</button>
          <button type="button" class="aw-btn ${sub === 'warehouses' ? 'aw-btn-primary' : 'aw-btn-outline'}" onclick="switchSubTab('inventory','warehouses')">🏢 ${AWADENO.lang === 'ar' ? 'تكويد المخازن' : 'Warehouses'}</button>
          <button type="button" class="aw-btn ${sub === 'items' ? 'aw-btn-primary' : 'aw-btn-outline'}" onclick="switchSubTab('inventory','items')">🏷️ ${AWADENO.lang === 'ar' ? 'تكويد الأصناف' : 'Items'}</button>
-         <button type="button" class="aw-btn aw-btn-outline" onclick="AWADENO.currentTab='reports'; AWADENO.subTabs.reports='item_card'; renderApp();">📋 ${AWADENO.lang === 'ar' ? 'حركة صنف' : 'Item Card'}</button>
-         <button type="button" class="aw-btn aw-btn-outline" onclick="AWADENO.currentTab='reports'; AWADENO.subTabs.reports='stagnant'; renderApp();">🧊 ${AWADENO.lang === 'ar' ? 'الرواكد' : 'Stagnant'}</button>
-         <button type="button" class="aw-btn aw-btn-outline" onclick="AWADENO.currentTab='reports'; AWADENO.subTabs.reports='turnover'; renderApp();">🔄 ${AWADENO.lang === 'ar' ? 'معدل الدوران' : 'Turnover'}</button>
-         <button type="button" class="aw-btn aw-btn-outline" onclick="AWADENO.currentTab='reports'; AWADENO.subTabs.reports='stock_ledger'; renderApp();">📊 ${AWADENO.lang === 'ar' ? 'حركات المخازن الشاملة' : 'Full Ledger'}</button>
+         <button type="button" class="aw-btn aw-btn-outline" onclick="switchMainTab('item_card')">📋 ${AWADENO.lang === 'ar' ? 'حركة صنف' : 'Item Card'}</button>
+         <button type="button" class="aw-btn aw-btn-outline" onclick="switchMainTab('stagnant')">🧊 ${AWADENO.lang === 'ar' ? 'الرواكد' : 'Stagnant'}</button>
+         <button type="button" class="aw-btn aw-btn-outline" onclick="switchMainTab('turnover')">🔄 ${AWADENO.lang === 'ar' ? 'معدل الدوران' : 'Turnover'}</button>
+         <button type="button" class="aw-btn aw-btn-outline" onclick="switchMainTab('stock_ledger')">📊 ${AWADENO.lang === 'ar' ? 'حركات المخازن الشاملة' : 'Full Ledger'}</button>
        </div>
    
        ${sub === 'balances' ? `
@@ -3349,17 +3503,145 @@ ${insights.map((ins) => `${ins.icon} **${ins.title}:** ${ins.detail}`).join('\n'
      `;
    }
 
+
+   function applyRestoredBackupData(rawObj) {
+     const data = (rawObj && typeof rawObj === 'object' && rawObj.backup && typeof rawObj.backup === 'object')
+       ? rawObj.backup
+       : rawObj;
+
+     if (!data || typeof data !== 'object') {
+       alert(AWADENO.lang === 'ar' ? 'ملف النسخة الاحتياطية غير صالح.' : 'Invalid backup data.');
+       return false;
+     }
+
+     if (!confirm(AWADENO.lang === 'ar'
+       ? '⚠️ سيتم استبدال البيانات الحالية بالبيانات الموجودة في النسخة الاحتياطية. هل تريد المتابعة؟'
+       : '⚠️ Current data will be replaced by the backup snapshot. Continue?')) {
+       return false;
+     }
+
+     if (Array.isArray(data.accounts) && data.accounts.length) AWADENO.accounts = data.accounts;
+     if (Array.isArray(data.journalEntries)) AWADENO.journalEntries = data.journalEntries;
+     if (Array.isArray(data.cashVouchers)) AWADENO.cashVouchers = data.cashVouchers;
+     if (Array.isArray(data.warehouses) && data.warehouses.length) AWADENO.warehouses = data.warehouses;
+     if (Array.isArray(data.items)) AWADENO.items = data.items;
+     if (Array.isArray(data.entities)) AWADENO.entities = data.entities;
+     if (Array.isArray(data.transactions)) AWADENO.transactions = data.transactions;
+     if (data.manufacturing && typeof data.manufacturing === 'object') {
+       AWADENO.manufacturing = {
+         boms: Array.isArray(data.manufacturing.boms) ? data.manufacturing.boms : [],
+         workOrders: Array.isArray(data.manufacturing.workOrders) ? data.manufacturing.workOrders : [],
+         activeSubTab: data.manufacturing.activeSubTab || 'boms'
+       };
+     }
+     if (data.sectors && typeof data.sectors === 'object') {
+       AWADENO.sectors = {
+         hospitals: Array.isArray(data.sectors.hospitals) ? data.sectors.hospitals : [],
+         pharmacies: Array.isArray(data.sectors.pharmacies) ? data.sectors.pharmacies : [],
+         shops: Array.isArray(data.sectors.shops) ? data.sectors.shops : [],
+         malls: Array.isArray(data.sectors.malls) ? data.sectors.malls : []
+       };
+     }
+     if (Array.isArray(data.systemUsers) && data.systemUsers.length) {
+       AWADENO.systemUsers = data.systemUsers;
+       persistSystemUsers();
+     }
+
+     safeSetStorage(STORAGE_KEYS.accounts, AWADENO.accounts);
+     safeSetStorage(STORAGE_KEYS.entries, AWADENO.journalEntries);
+     safeSetStorage(STORAGE_KEYS.vouchers, AWADENO.cashVouchers);
+     safeSetStorage(STORAGE_KEYS.warehouses, AWADENO.warehouses);
+     safeSetStorage(STORAGE_KEYS.items, AWADENO.items);
+     safeSetStorage(STORAGE_KEYS.entities, AWADENO.entities);
+     safeSetStorage(STORAGE_KEYS.transactions, AWADENO.transactions);
+     safeSetStorage(STORAGE_KEYS.manufacturing, AWADENO.manufacturing);
+     safeSetStorage(STORAGE_KEYS.sectors, AWADENO.sectors);
+
+     if (AWADENO.items.length && !AWADENO.itemCardFilters.itemId) {
+       AWADENO.itemCardFilters.itemId = AWADENO.items[0].id;
+     }
+
+     renderApp();
+     alert(AWADENO.lang === 'ar' ? '✅ تم استرجاع البيانات من النسخة الاحتياطية بنجاح.' : '✅ Backup restored successfully.');
+     return true;
+   }
+
+   window.restoreLatestLocalDeviceBackup = function () {
+     if (!guardAction('settings_manage', 'استرجاع نسخة احتياطية محلية')) return false;
+     const latest = safeGetStorage('awadeno_latest_device_backup_v1', null);
+     if (!latest) {
+       alert(AWADENO.lang === 'ar'
+         ? 'لا توجد نسخة تلقائية محفوظة في المتصفح؛ يمكنك اختيار ملف JSON من الجهاز.'
+         : 'No local browser snapshot found; please choose a JSON backup file.');
+       return false;
+     }
+     return applyRestoredBackupData(latest);
+   };
+
+   window.handleRestoreFileUpload = function (inputEl) {
+     if (!guardAction('settings_manage', 'استرجاع نسخة احتياطية من ملف')) return;
+     const file = inputEl?.files?.[0];
+     if (!file) return;
+     const reader = new FileReader();
+     reader.onload = function (ev) {
+       try {
+         const parsed = JSON.parse(String(ev.target?.result || ''));
+         applyRestoredBackupData(parsed);
+       } catch (_) {
+         alert(AWADENO.lang === 'ar' ? 'تعذر قراءة ملف JSON، تأكد من سلامة الملف.' : 'Could not parse JSON backup file.');
+       } finally {
+         inputEl.value = '';
+       }
+     };
+     reader.readAsText(file, 'utf-8');
+   };
+
    function renderSettingsView() {
+     const isAr = AWADENO.lang === 'ar';
+     const bc = AWADENO.backupConfig || {};
      return `
-       <div class="aw-card" style="padding:18px;">
-         <h2 style="margin:0 0 10px 0;">⚙️ ${AWADENO.lang === 'ar' ? 'إعدادات النظام والنسخ' : 'System Settings & Backup'}</h2>
-         <p style="margin:0 0 14px 0;font-size:0.85rem;opacity:0.85;">
+       <div class="aw-card" style="padding:18px;margin-bottom:14px;">
+         <h2 style="margin:0 0 10px 0;">⚙️ ${isAr ? 'إعدادات النظام والنسخ الاحتياطي التلقائي (الجهاز + جوجل درايف)' : 'Settings & Auto Backup (Device + Google Drive)'}</h2>
+         <p style="margin:0 0 12px 0;font-size:0.85rem;opacity:0.85;">
            Supabase: <strong>${escHtml(AWADENO.syncStatus.state)}</strong> ${AWADENO.syncStatus.lastSyncAt ? `(${escHtml(AWADENO.syncStatus.lastSyncAt)})` : ''}
+           ${bc.lastDeviceBackupAt ? ` | ${isAr ? 'آخر نسخة على الجهاز:' : 'Last Device:'} <strong>${escHtml(bc.lastDeviceBackupAt)}</strong>` : ''}
+           ${bc.lastDriveBackupAt ? ` | ${isAr ? 'آخر إرسال لجوجل درايف:' : 'Last Drive:'} <strong>${escHtml(bc.lastDriveBackupAt)}</strong>` : ''}
          </p>
          <div style="display:flex;gap:8px;flex-wrap:wrap;">
-           <button type="button" class="aw-btn aw-btn-primary" onclick="pushSnapshotToSupabase(true)">☁️ ${AWADENO.lang === 'ar' ? 'مزامنة إلى Supabase' : 'Sync to Supabase'}</button>
-           <button type="button" class="aw-btn aw-btn-outline" onclick="pullSnapshotFromSupabase(true)">⬇️ ${AWADENO.lang === 'ar' ? 'سحب من Supabase' : 'Pull from Supabase'}</button>
-           <button type="button" class="aw-btn aw-btn-success" onclick="downloadJsonBackup()">💾 JSON</button>
+           <button type="button" class="aw-btn aw-btn-primary" onclick="pushSnapshotToSupabase(true)">☁️ ${isAr ? 'مزامنة إلى Supabase' : 'Sync to Supabase'}</button>
+           <button type="button" class="aw-btn aw-btn-outline" onclick="pullSnapshotFromSupabase(true)">⬇️ ${isAr ? 'سحب من Supabase' : 'Pull from Supabase'}</button>
+           <button type="button" class="aw-btn aw-btn-success" onclick="downloadJsonBackup()">💾 ${isAr ? 'تحميل نسخة JSON للجهاز الآن' : 'Download JSON Now'}</button>
+           <button type="button" class="aw-btn aw-btn-outline" onclick="syncBackupToGoogleDriveNow(true)">☁️ ${isAr ? 'إرسال نسخة لجوجل درايف الآن' : 'Send to Drive Now'}</button>
+         </div>
+       </div>
+
+       <div class="aw-card" style="padding:18px;margin-bottom:14px;display:grid;gap:10px;border-inline-start:4px solid #10b981;">
+         <h3 style="margin:0 0 4px 0;">♻️ ${isAr ? 'استرجاع البيانات من نسخة احتياطية (على الجهاز أو من جوجل درايف)' : 'Restore Data From Backup (Device or Google Drive)'}</h3>
+         <p style="margin:0;font-size:0.82rem;opacity:0.82;">
+           ${isAr
+             ? '1) إذا حملت ملف النسخة الاحتياطية من Google Drive أو من جهازك (بصيغة JSON)، اختر الملف من الزر بالأسفل لاسترجاع كل الحسابات والقيود والسندات والفواتير والأصناف.<br>2) أو اضغط "استرجاع آخر نسخة تلقائية على الجهاز" لاستعادة آخر لقطة محفوظة في المتصفح.'
+             : '1) Choose a JSON backup file downloaded from Google Drive or your PC to restore all data.<br>2) Or click "Restore Latest Browser Snapshot" for the latest local copy.'}
+         </p>
+         <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+           <label class="aw-btn aw-btn-primary" style="cursor:pointer;">
+             📂 ${isAr ? 'اختيار ملف نسخة احتياطية (.json) من الجهاز أو Drive' : 'Select Backup File (.json)'}
+             <input type="file" accept=".json,application/json" style="display:none;" onchange="handleRestoreFileUpload(this)" />
+           </label>
+           <button type="button" class="aw-btn aw-btn-success" onclick="restoreLatestLocalDeviceBackup()">♻️ ${isAr ? 'استرجاع آخر نسخة تلقائية على الجهاز' : 'Restore Latest Local Snapshot'}</button>
+         </div>
+       </div>
+
+       <div class="aw-card" style="padding:18px;display:grid;gap:10px;">
+         <h3 style="margin:0 0 4px 0;">🔄 ${isAr ? 'النسخ الاحتياطي التلقائي بعد كل تسجيل بيانات' : 'Automatic Backup After Every Data Save'}</h3>
+         <label style="font-size:0.84rem;"><input id="bkp-local-snap" type="checkbox" ${bc.autoLocalSnapshot !== false ? 'checked' : ''} /> ${isAr ? 'حفظ نسخة احتياطية تلقائية على الجهاز بعد كل عملية حفظ/تعديل/حذف' : 'Save automatic local device backup after every change'}</label>
+         <label style="font-size:0.84rem;"><input id="bkp-local-dl" type="checkbox" ${bc.autoLocalFileDownload ? 'checked' : ''} /> ${isAr ? 'تنزيل ملف JSON تلقائيًا على الجهاز بعد كل تسجيل' : 'Auto-download JSON backup file after every save'}</label>
+         <label style="font-size:0.84rem;"><input id="bkp-drive-auto" type="checkbox" ${bc.autoGoogleDriveSync !== false ? 'checked' : ''} /> ${isAr ? 'إرسال نسخة احتياطية تلقائية إلى Google Drive بعد كل تسجيل' : 'Auto-sync backup to Google Drive after every save'}</label>
+         <div>
+           <label style="display:block;font-size:0.78rem;margin-bottom:4px;">${isAr ? 'رابط Google Drive (Apps Script Web App / Webhook URL):' : 'Google Drive Webhook / Apps Script URL:'}</label>
+           <input id="bkp-drive-url" class="aw-input" value="${escHtml(bc.googleDriveWebhookUrl || '')}" placeholder="https://script.google.com/macros/s/.../exec" />
+         </div>
+         <div style="display:flex;justify-content:flex-end;margin-top:4px;">
+           <button type="button" class="aw-btn aw-btn-primary" onclick="saveBackupSettings({ autoLocalSnapshot: $('bkp-local-snap').checked, autoLocalFileDownload: $('bkp-local-dl').checked, autoGoogleDriveSync: $('bkp-drive-auto').checked, googleDriveWebhookUrl: $('bkp-drive-url').value })">💾 ${isAr ? 'حفظ إعدادات النسخ التلقائي' : 'Save Auto-Backup Settings'}</button>
          </div>
        </div>
      `;
@@ -3906,7 +4188,7 @@ ${insights.map((ins) => `${ins.icon} **${ins.title}:** ${ins.detail}`).join('\n'
        modules: ['dashboard', 'ai_copilot', 'accounts', 'treasury', 'sales', 'purchases', 'inventory', 'manufacturing', 'hospitals', 'pharmacies', 'shops', 'malls', 'partners', 'tax', 'reports', 'settings', 'permissions'],
        actions: {
          create: true, edit: true, delete: true, approve: true, sync: true, export: true, audit_view: true, settings_manage: true,
-         mfg_manage: true, hospital_manage: true, pharmacy_manage: true, shop_manage: true, mall_manage: true, print: true
+         mfg_manage: true, hospital_manage: true, pharmacy_manage: true, shop_manage: true, mall_manage: true, print: true, print_logo_manage: true, change_own_password: true, change_others_password: true
        }
      },
      ACCOUNTANT: {
@@ -3915,7 +4197,7 @@ ${insights.map((ins) => `${ins.icon} **${ins.title}:** ${ins.detail}`).join('\n'
        modules: ['dashboard', 'ai_copilot', 'accounts', 'treasury', 'sales', 'purchases', 'inventory', 'manufacturing', 'hospitals', 'pharmacies', 'shops', 'malls', 'partners', 'tax', 'reports'],
        actions: {
          create: true, edit: true, delete: false, approve: true, sync: true, export: true, audit_view: true, settings_manage: false,
-         mfg_manage: true, hospital_manage: true, pharmacy_manage: true, shop_manage: true, mall_manage: true, print: true
+         mfg_manage: true, hospital_manage: true, pharmacy_manage: true, shop_manage: true, mall_manage: true, print: true, print_logo_manage: true, change_own_password: true, change_others_password: true
        }
      },
      TREASURY: {
@@ -4113,8 +4395,77 @@ ${insights.map((ins) => `${ins.icon} **${ins.title}:** ${ins.detail}`).join('\n'
      renderApp();
    };
    
+   window.openChangePasswordModal = function (targetUserId = null) {
+     const isAr = AWADENO.lang === 'ar';
+     const curProf = getCurrentUserProfile();
+     const targetUser = targetUserId
+       ? AWADENO.systemUsers.find((u) => u.id === targetUserId)
+       : (AWADENO.systemUsers.find((u) => String(u.email || '').toLowerCase() === String(AWADENO.user?.email || '').toLowerCase()) || curProf);
+
+     const isSelf = !targetUser || !AWADENO.user || String(targetUser.email || '').toLowerCase() === String(AWADENO.user.email || '').toLowerCase();
+     const allowed = isSelf
+       ? (hasActionPermission('change_own_password') || curProf?.role === 'ADMIN')
+       : (hasActionPermission('change_others_password') || curProf?.role === 'ADMIN');
+
+     if (!allowed) {
+       return alert(isAr
+         ? '⛔ لا تملك صلاحية تغيير كلمة المرور المطلوبة.'
+         : '⛔ You do not have permission to change this password.');
+     }
+
+     const root = ensureModalContainer();
+     root.innerHTML = `
+       <div style="position:fixed;inset:0;background:rgba(0,0,0,0.65);display:flex;align-items:center;justify-content:center;z-index:9999;padding:14px;">
+         <div class="aw-card" style="width:100%;max-width:430px;padding:20px;">
+           <h3 style="margin:0 0 10px 0;">🔑 ${isAr ? 'تغيير كلمة مرور النظام' : 'Change System Password'}</h3>
+           <div style="font-size:0.82rem;opacity:0.82;margin-bottom:12px;">
+             ${isAr ? 'المستخدم:' : 'User:'} <strong>${escHtml(targetUser?.name || AWADENO.user?.name || '')}</strong> (${escHtml(targetUser?.email || AWADENO.user?.email || '')})
+           </div>
+           <div style="display:grid;gap:10px;">
+             <input id="pwd-new" type="password" class="aw-input" placeholder="${isAr ? 'كلمة المرور الجديدة' : 'New Password'}" />
+             <input id="pwd-confirm" type="password" class="aw-input" placeholder="${isAr ? 'تأكيد كلمة المرور الجديدة' : 'Confirm New Password'}" />
+           </div>
+           <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:14px;">
+             <button type="button" class="aw-btn aw-btn-outline" onclick="closeAwadenoModal()">${t('cancelBtn')}</button>
+             <button type="button" class="aw-btn aw-btn-primary" onclick="submitChangePasswordModal('${escHtml(targetUser?.id || '')}')">💾 ${isAr ? 'حفظ كلمة المرور' : 'Save Password'}</button>
+           </div>
+         </div>
+       </div>
+     `;
+   };
+
+   window.submitChangePasswordModal = function (targetUserId) {
+     const isAr = AWADENO.lang === 'ar';
+     const p1 = $('pwd-new') ? String($('pwd-new').value || '').trim() : '';
+     const p2 = $('pwd-confirm') ? String($('pwd-confirm').value || '').trim() : '';
+     if (!p1 || p1.length < 4) {
+       return alert(isAr ? 'يرجى إدخال كلمة مرور جديدة (4 أحرف أو أكثر).' : 'Please enter a password of at least 4 characters.');
+     }
+     if (p1 !== p2) {
+       return alert(isAr ? 'كلمة المرور وتأكيدها غير متطابقين.' : 'Passwords do not match.');
+     }
+
+     const idx = AWADENO.systemUsers.findIndex((u) => u.id === targetUserId);
+     if (idx >= 0) {
+       AWADENO.systemUsers[idx].password = p1;
+     }
+     if (AWADENO.user && (idx < 0 || String(AWADENO.systemUsers[idx]?.email || '').toLowerCase() === String(AWADENO.user.email || '').toLowerCase())) {
+       AWADENO.user.password = p1;
+       safeSetStorage(STORAGE_KEYS.session, AWADENO.user);
+     }
+     recordRoleAudit({
+       actionType: 'CHANGE_PASSWORD',
+       targetUser: idx >= 0 ? `${AWADENO.systemUsers[idx].name} (${AWADENO.systemUsers[idx].email})` : (AWADENO.user?.email || 'Current User'),
+       details: 'System password updated via Permissions & Security module'
+     });
+     persistSystemUsers();
+     closeAwadenoModal();
+     alert(isAr ? '✅ تم تحديث كلمة المرور بنجاح.' : '✅ Password updated successfully.');
+     renderApp();
+   };
+
    window.openUserPermissionModal = function (editId = null) {
-     if (!guardAction('create', 'إدارة الصلاحيات')) return;
+     if (!guardAction('create', 'إضافة أو تعديل مستخدم وصلاحياته')) return;
      const existing = editId ? AWADENO.systemUsers.find((u) => u.id === editId) : null;
      const currentRole = existing?.role || 'ACCOUNTANT';
      const currentMods = new Set(existing?.allowedModules || ROLE_TEMPLATES[currentRole]?.modules || []);
@@ -4129,10 +4480,11 @@ ${insights.map((ins) => `${ins.icon} **${ins.title}:** ${ins.detail}`).join('\n'
      root.innerHTML = `
        <div style="position:fixed;inset:0;background:rgba(0,0,0,0.65);display:flex;align-items:center;justify-content:center;z-index:9999;padding:14px;">
          <div class="aw-card" style="width:100%;max-width:540px;max-height:90vh;overflow-y:auto;padding:20px;">
-           <h3 style="margin:0 0 12px 0;">🔐 ${existing ? (AWADENO.lang === 'ar' ? 'تعديل صلاحيات مستخدم' : 'Edit User Permissions') : (AWADENO.lang === 'ar' ? 'إضافة مستخدم وتحديد صلاحياته' : 'Add User & Permissions')}</h3>
+           <h3 style="margin:0 0 12px 0;">🔐 ${existing ? (AWADENO.lang === 'ar' ? 'تعديل صلاحيات مستخدم' : 'Edit User Permissions') : (AWADENO.lang === 'ar' ? 'إضافة مستخدم جديد وتحديد صلاحياته' : 'Add User & Permissions')}</h3>
            <div style="display:grid;gap:10px;">
              <input id="usr-name" class="aw-input" value="${existing ? escHtml(existing.name) : ''}" placeholder="${AWADENO.lang === 'ar' ? 'اسم المستخدم' : 'User Name'}" />
              <input id="usr-email" class="aw-input" value="${existing ? escHtml(existing.email) : ''}" placeholder="${AWADENO.lang === 'ar' ? 'البريد الإلكتروني' : 'Email'}" />
+             ${!existing ? `<input id="usr-pass" type="password" class="aw-input" placeholder="${AWADENO.lang === 'ar' ? 'كلمة مرور المستخدم الجديدة' : 'Initial Password'}" />` : ''}
              <div>
                <label style="display:block;font-size:0.82rem;margin-bottom:4px;">${AWADENO.lang === 'ar' ? 'الدور الوظيفي:' : 'Role:'}</label>
                <select id="usr-role" class="aw-input">
@@ -4158,6 +4510,9 @@ ${insights.map((ins) => `${ins.icon} **${ins.title}:** ${ins.detail}`).join('\n'
                  <label><input id="act-shop" type="checkbox" ${currentActs.shop_manage ? 'checked' : ''} /> ${AWADENO.lang === 'ar' ? 'إدارة المحلات' : 'Shops'}</label>
                  <label><input id="act-mall" type="checkbox" ${currentActs.mall_manage ? 'checked' : ''} /> ${AWADENO.lang === 'ar' ? 'إدارة المعارض والمولات' : 'Malls'}</label>
                  <label><input id="act-print" type="checkbox" ${currentActs.print !== false ? 'checked' : ''} /> ${AWADENO.lang === 'ar' ? 'طباعة التقارير والوثائق' : 'Print'}</label>
+                 <label><input id="act-prt-logo" type="checkbox" ${currentActs.print_logo_manage !== false ? 'checked' : ''} /> ${AWADENO.lang === 'ar' ? 'إزالة/إضافة لوجو الطباعة' : 'Print Logo Control'}</label>
+                 <label><input id="act-pwd-own" type="checkbox" ${currentActs.change_own_password !== false ? 'checked' : ''} /> ${AWADENO.lang === 'ar' ? 'تغيير باسورد حسابه' : 'Change Own Password'}</label>
+                 <label><input id="act-pwd-oth" type="checkbox" ${currentActs.change_others_password ? 'checked' : ''} /> ${AWADENO.lang === 'ar' ? 'تغيير باسورد المستخدمين' : 'Change Others Password'}</label>
                </div>
              </div>
    
@@ -4202,7 +4557,10 @@ ${insights.map((ins) => `${ins.icon} **${ins.title}:** ${ins.detail}`).join('\n'
          pharmacy_manage: $('act-pharm').checked,
          shop_manage: $('act-shop').checked,
          mall_manage: $('act-mall').checked,
-         print: $('act-print').checked
+         print: $('act-print').checked,
+         print_logo_manage: $('act-prt-logo').checked,
+         change_own_password: $('act-pwd-own').checked,
+         change_others_password: $('act-pwd-oth').checked
        }
      });
      if (ok) closeAwadenoModal();
@@ -4227,7 +4585,10 @@ ${insights.map((ins) => `${ins.icon} **${ins.title}:** ${ins.detail}`).join('\n'
              <h2 style="margin:0 0 4px 0;">🔐 ${AWADENO.lang === 'ar' ? 'إدارة المستخدمين وصلاحيات التحكم في النظام' : 'Users & System Permissions'}</h2>
              <p style="margin:0;opacity:0.75;font-size:0.84rem;">${AWADENO.lang === 'ar' ? 'تحكم كامل في الأدوار والوصول للأقسام وصلاحيات الإضافة والتعديل والحذف والمزامنة' : 'Full control over roles, module access, create/edit/delete, and sync'}</p>
            </div>
-           ${canManage ? `<button type="button" class="aw-btn aw-btn-primary" onclick="openUserPermissionModal()">➕ ${AWADENO.lang === 'ar' ? 'إضافة مستخدم / صلاحية' : 'Add User / Role'}</button>` : ''}
+           <div style="display:flex;gap:8px;flex-wrap:wrap;">
+             <button type="button" class="aw-btn aw-btn-outline" onclick="openChangePasswordModal()">🔑 ${AWADENO.lang === 'ar' ? 'تغيير كلمة مروري' : 'Change My Password'}</button>
+             ${canManage ? `<button type="button" class="aw-btn aw-btn-primary" onclick="openUserPermissionModal()">➕ ${AWADENO.lang === 'ar' ? 'إضافة مستخدم / صلاحية' : 'Add User / Role'}</button>` : ''}
+           </div>
          </div>
    
          <div style="overflow-x:auto;">
@@ -4266,7 +4627,8 @@ ${insights.map((ins) => `${ins.icon} **${ins.title}:** ${ins.detail}`).join('\n'
                      <td>${escHtml(ROLE_TEMPLATES[u.role]?.[AWADENO.lang === 'ar' ? 'label_ar' : 'label_en'] || u.role)}</td>
                      <td>${escHtml(acts.join(' • ') || '-')}</td>
                      <td><span style="color:${u.active ? '#10b981' : '#ef4444'};font-weight:700;">${u.active ? (AWADENO.lang === 'ar' ? 'نشط' : 'Active') : (AWADENO.lang === 'ar' ? 'موقوف' : 'Inactive')}</span></td>
-                     <td style="display:flex;gap:6px;">
+                     <td style="display:flex;gap:6px;flex-wrap:wrap;">
+                       ${(hasActionPermission('change_others_password') || String(u.email || '').toLowerCase() === String(AWADENO.user?.email || '').toLowerCase()) ? `<button type="button" class="aw-btn-sm" onclick="openChangePasswordModal('${u.id}')">🔑</button>` : ''}
                        ${canManage ? `<button type="button" class="aw-btn-sm" onclick="openUserPermissionModal('${u.id}')">${t('editBtn')}</button>` : ''}
                        ${canManage ? `<button type="button" class="aw-btn-sm aw-btn-danger" onclick="deleteSystemUser('${u.id}')">${t('deleteBtn')}</button>` : ''}
                      </td>
@@ -4341,71 +4703,10 @@ ${insights.map((ins) => `${ins.icon} **${ins.title}:** ${ins.detail}`).join('\n'
      renderApp();
    };
 
-   function syncDraftFromDom() {
-     if (!AWADENO.regPage || !AWADENO.regPage.active) return;
-     const kind = AWADENO.regPage.kind;
-     const d = AWADENO.regPage.draft || {};
-
-     if (kind === 'COMMERCIAL') {
-       if ($('doc-type')) d.type = $('doc-type').value;
-       if ($('doc-date')) d.date = $('doc-date').value;
-       if ($('doc-partner')) d.entityId = $('doc-partner').value;
-       if ($('doc-wh')) d.warehouseId = $('doc-wh').value;
-       if ($('doc-item')) d.itemId = $('doc-item').value;
-       if ($('doc-qty')) d.qty = $('doc-qty').value;
-       if ($('doc-price')) d.unitPrice = $('doc-price').value;
-       if ($('doc-disc')) d.discount = $('doc-disc').value;
-       if ($('doc-vat')) d.vatRate = $('doc-vat').value;
-       if ($('doc-wht')) d.whtRate = $('doc-wht').value;
-       if ($('doc-notes')) d.notes = $('doc-notes').value;
-     } else if (kind === 'STOCK') {
-       if ($('stk-type')) d.type = $('stk-type').value;
-       if ($('stk-date')) d.date = $('stk-date').value;
-       if ($('stk-wh')) d.warehouseId = $('stk-wh').value;
-       if ($('stk-item')) d.itemId = $('stk-item').value;
-       if ($('stk-qty')) d.qty = $('stk-qty').value;
-       if ($('stk-price')) d.unitPrice = $('stk-price').value;
-     } else if (kind === 'VOUCHER') {
-       if ($('vch-type')) d.type = $('vch-type').value;
-       if ($('vch-date')) d.date = $('vch-date').value;
-       if ($('vch-treasury-input')) {
-         d.treasuryDisplay = $('vch-treasury-input').value;
-         d.treasuryAccount = extractAccountCodeFromInput(d.treasuryDisplay);
-       }
-       if ($('vch-contra-input')) {
-         d.contraDisplay = $('vch-contra-input').value;
-         d.contraAccount = extractAccountCodeFromInput(d.contraDisplay);
-       }
-       if ($('vch-amount')) d.amount = $('vch-amount').value;
-       if ($('vch-notes')) d.notes = $('vch-notes').value;
-     } else if (kind === 'JOURNAL') {
-       if ($('je-date')) d.date = $('je-date').value;
-       if ($('je-dr-input')) {
-         d.drDisplay = $('je-dr-input').value;
-         d.drCode = extractAccountCodeFromInput(d.drDisplay);
-       }
-       if ($('je-cr-input')) {
-         d.crDisplay = $('je-cr-input').value;
-         d.crCode = extractAccountCodeFromInput(d.crDisplay);
-       }
-       if ($('je-amount')) d.amount = $('je-amount').value;
-       if ($('je-desc')) d.description = $('je-desc').value;
-     }
-     AWADENO.regPage.draft = d;
-   }
-
-   window.updateRegDraftField = function (field, value, rerender = false) {
+   window.updateRegDraftField = function (field, value) {
      if (!AWADENO.regPage.draft) AWADENO.regPage.draft = {};
      AWADENO.regPage.draft[field] = value;
-     syncDraftFromDom();
-     if (rerender) {
-       renderApp();
-       return;
-     }
-     const box = $('aw-live-preview-panel');
-     if (box) {
-       box.innerHTML = renderRegSidePreviewHtml();
-     }
+     renderApp();
    };
 
    function computeCommercialDraftPreview(d) {
@@ -4521,71 +4822,6 @@ ${insights.map((ins) => `${ins.icon} **${ins.title}:** ${ins.detail}`).join('\n'
      `;
    }
 
-   function renderRegSidePreviewHtml() {
-     const isAr = AWADENO.lang === 'ar';
-     const kind = AWADENO.regPage.kind;
-     const d = AWADENO.regPage.draft || {};
-
-     if (kind === 'COMMERCIAL') {
-       const prev = computeCommercialDraftPreview(d);
-       const selectedItem = AWADENO.items.find((i) => i.id === d.itemId);
-       const selectedWh = AWADENO.warehouses.find((w) => w.id === d.warehouseId);
-       const selectedPartner = AWADENO.entities.find((e) => e.id === d.entityId);
-       return `
-         <div class="aw-card" style="padding:16px;border-inline-start:4px solid #0284c7;">
-           <h4 style="margin:0 0 10px 0;">🧾 ${isAr ? 'ملخص الفاتورة التفصيلي أثناء التسجيل' : 'Detailed Invoice Breakdown'}</h4>
-           <div style="display:grid;gap:6px;font-size:0.86rem;">
-             <div style="display:flex;justify-content:space-between;"><span>${isAr ? 'الجهة:' : 'Partner:'}</span><strong>${escHtml(selectedPartner?.name || '—')}</strong></div>
-             <div style="display:flex;justify-content:space-between;"><span>${isAr ? 'الصنف / المخزن:' : 'Item / WH:'}</span><strong>${escHtml(selectedItem?.name || '—')} (${escHtml(selectedWh?.name || '—')})</strong></div>
-             <div style="display:flex;justify-content:space-between;"><span>${isAr ? 'الإجمالي الفرعي (الكمية × السعر):' : 'Subtotal:'}</span><strong>${fmtNum(prev.subtotal)} EGP</strong></div>
-             <div style="display:flex;justify-content:space-between;"><span>${isAr ? 'الخصم التجاري:' : 'Discount:'}</span><span>-${fmtNum(Number(d.discount || 0))} EGP</span></div>
-             <div style="display:flex;justify-content:space-between;"><span>${isAr ? 'ضريبة القيمة المضافة:' : 'VAT:'}</span><span>+${fmtNum(prev.vatAmount)} EGP</span></div>
-             ${prev.whtAmount > 0 ? `<div style="display:flex;justify-content:space-between;color:#f59e0b;font-weight:700;"><span>${isAr ? `خصم ضريبة المنبع (${Number(d.whtRate || 0)}%):` : `WHT (${Number(d.whtRate || 0)}%):`}</span><span>-${fmtNum(prev.whtAmount)} EGP</span></div>` : ''}
-             <div style="display:flex;justify-content:space-between;padding-top:8px;border-top:1px solid var(--border);font-size:1.05rem;font-weight:800;color:#10b981;">
-               <span>${isAr ? 'صافي قيمة الفاتورة:' : 'Net Invoice Total:'}</span>
-               <span>${fmtNum(prev.grandTotal)} EGP</span>
-             </div>
-           </div>
-         </div>
-         ${renderJournalPreviewBox(prev.lines, prev.totalDebit, prev.totalCredit, isAr)}
-       `;
-     }
-
-     if (kind === 'STOCK') {
-       const prev = computeCommercialDraftPreview({ ...d, domain: 'INVENTORY', discount: 0, vatRate: 0, whtRate: 0 });
-       return renderJournalPreviewBox(prev.lines, prev.totalDebit, prev.totalCredit, isAr);
-     }
-
-     if (kind === 'VOUCHER') {
-       const isRec = (d.type || 'CASH_RECEIPT') === 'CASH_RECEIPT';
-       const amt = Number(d.amount || 0);
-       const trCode = extractAccountCodeFromInput(d.treasuryDisplay || d.treasuryAccount || '1101');
-       const crCode = extractAccountCodeFromInput(d.contraDisplay || d.contraAccount || '');
-       const memoTxt = d.notes || (isRec ? 'سند استلام نقدية' : 'سند صرف نقدية');
-       const lines = (amt > 0 && trCode && crCode && trCode !== crCode)
-         ? (isRec
-             ? [{ accountCode: trCode, debit: amt, credit: 0, memo: memoTxt }, { accountCode: crCode, debit: 0, credit: amt, memo: memoTxt }]
-             : [{ accountCode: crCode, debit: amt, credit: 0, memo: memoTxt }, { accountCode: trCode, debit: 0, credit: amt, memo: memoTxt }])
-         : [];
-       const tot = amt > 0 && lines.length ? amt : 0;
-       return renderJournalPreviewBox(lines, tot, tot, isAr);
-     }
-
-     if (kind === 'JOURNAL') {
-       const amt = Number(d.amount || 0);
-       const drCode = extractAccountCodeFromInput(d.drDisplay || d.drCode || '');
-       const crCode = extractAccountCodeFromInput(d.crDisplay || d.crCode || '');
-       const desc = d.description || (isAr ? 'قيد يومية يدوي' : 'Manual Journal Entry');
-       const lines = (amt > 0 && drCode && crCode && drCode !== crCode)
-         ? [{ accountCode: drCode, debit: amt, credit: 0, memo: desc }, { accountCode: crCode, debit: 0, credit: amt, memo: desc }]
-         : [];
-       const tot = amt > 0 && lines.length ? amt : 0;
-       return renderJournalPreviewBox(lines, tot, tot, isAr);
-     }
-
-     return '';
-   }
-
    function renderRegistrationPageView() {
      const isAr = AWADENO.lang === 'ar';
      const kind = AWADENO.regPage.kind;
@@ -4607,6 +4843,11 @@ ${insights.map((ins) => `${ins.icon} **${ins.title}:** ${ins.detail}`).join('\n'
              { code: 'PURCHASE_RETURN', label: isAr ? 'مردود مشتريات (-)' : 'Purchase Return (-)' }
            ];
 
+       const prev = computeCommercialDraftPreview(d);
+       const selectedItem = AWADENO.items.find((i) => i.id === d.itemId);
+       const selectedWh = AWADENO.warehouses.find((w) => w.id === d.warehouseId);
+       const selectedPartner = AWADENO.entities.find((e) => e.id === d.entityId);
+
        return `
          <div class="aw-card" style="padding:18px;margin-bottom:14px;border-inline-start:4px solid var(--accent);">
            <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;">
@@ -4624,18 +4865,18 @@ ${insights.map((ins) => `${ins.icon} **${ins.title}:** ${ins.detail}`).join('\n'
              <div style="display:grid;gap:10px;">
                <div>
                  <label style="display:block;font-size:0.78rem;margin-bottom:4px;">${isAr ? 'نوع المستند:' : 'Document Type:'}</label>
-                 <select id="doc-type" class="aw-input" onchange="updateRegDraftField('type', this.value, false)">
+                 <select id="doc-type" class="aw-input" onchange="updateRegDraftField('type', this.value)">
                    ${types.map((tp) => `<option value="${tp.code}" ${d.type === tp.code ? 'selected' : ''}>${tp.label}</option>`).join('')}
                  </select>
                </div>
                <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
                  <div>
                    <label style="display:block;font-size:0.78rem;margin-bottom:4px;">${isAr ? 'التاريخ:' : 'Date:'}</label>
-                   <input id="doc-date" type="date" class="aw-input" value="${escHtml(d.date || new Date().toISOString().slice(0, 10))}" onchange="updateRegDraftField('date', this.value, false)" />
+                   <input id="doc-date" type="date" class="aw-input" value="${escHtml(d.date || new Date().toISOString().slice(0, 10))}" onchange="updateRegDraftField('date', this.value)" />
                  </div>
                  <div>
                    <label style="display:block;font-size:0.78rem;margin-bottom:4px;">${isAr ? (isSales ? 'العميل:' : 'المورد:') : 'Partner:'}</label>
-                   <select id="doc-partner" class="aw-input" onchange="updateRegDraftField('entityId', this.value, false)">
+                   <select id="doc-partner" class="aw-input" onchange="updateRegDraftField('entityId', this.value)">
                      <option value="">${isAr ? '— اختياري —' : '— Optional —'}</option>
                      ${AWADENO.entities.filter((e) => e.type === (isSales ? 'CUSTOMER' : 'SUPPLIER')).map((p) => `<option value="${p.id}" ${d.entityId === p.id ? 'selected' : ''}>${escHtml(p.code)} — ${escHtml(p.name)}</option>`).join('')}
                    </select>
@@ -4644,13 +4885,13 @@ ${insights.map((ins) => `${ins.icon} **${ins.title}:** ${ins.detail}`).join('\n'
                <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
                  <div>
                    <label style="display:block;font-size:0.78rem;margin-bottom:4px;">${isAr ? 'المخزن:' : 'Warehouse:'}</label>
-                   <select id="doc-wh" class="aw-input" onchange="updateRegDraftField('warehouseId', this.value, false)">
+                   <select id="doc-wh" class="aw-input" onchange="updateRegDraftField('warehouseId', this.value)">
                      ${AWADENO.warehouses.map((w) => `<option value="${w.id}" ${d.warehouseId === w.id ? 'selected' : ''}>${w.code} — ${escHtml(w.name)}</option>`).join('')}
                    </select>
                  </div>
                  <div>
                    <label style="display:block;font-size:0.78rem;margin-bottom:4px;">${isAr ? 'الصنف:' : 'Item:'}</label>
-                   <select id="doc-item" class="aw-input" onchange="updateRegDraftField('itemId', this.value, false)">
+                   <select id="doc-item" class="aw-input" onchange="updateRegDraftField('itemId', this.value)">
                      ${AWADENO.items.map((it) => `<option value="${it.id}" ${d.itemId === it.id ? 'selected' : ''}>${it.code} — ${escHtml(it.name)}</option>`).join('')}
                    </select>
                  </div>
@@ -4658,30 +4899,30 @@ ${insights.map((ins) => `${ins.icon} **${ins.title}:** ${ins.detail}`).join('\n'
                <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px;">
                  <div>
                    <label style="display:block;font-size:0.78rem;margin-bottom:4px;">${isAr ? 'الكمية:' : 'Qty:'}</label>
-                   <input id="doc-qty" type="number" step="0.01" class="aw-input" value="${escHtml(d.qty ?? '')}" oninput="updateRegDraftField('qty', this.value, false)" />
+                   <input id="doc-qty" type="number" step="0.01" class="aw-input" value="${escHtml(d.qty ?? '')}" oninput="updateRegDraftField('qty', this.value)" />
                  </div>
                  <div>
                    <label style="display:block;font-size:0.78rem;margin-bottom:4px;">${isAr ? 'سعر الوحدة:' : 'Unit Price:'}</label>
-                   <input id="doc-price" type="number" step="0.01" class="aw-input" value="${escHtml(d.unitPrice ?? '')}" oninput="updateRegDraftField('unitPrice', this.value, false)" />
+                   <input id="doc-price" type="number" step="0.01" class="aw-input" value="${escHtml(d.unitPrice ?? '')}" oninput="updateRegDraftField('unitPrice', this.value)" />
                  </div>
                  <div>
                    <label style="display:block;font-size:0.78rem;margin-bottom:4px;">${isAr ? 'خصم تجاري:' : 'Discount:'}</label>
-                   <input id="doc-disc" type="number" step="0.01" class="aw-input" value="${escHtml(d.discount ?? 0)}" oninput="updateRegDraftField('discount', this.value, false)" />
+                   <input id="doc-disc" type="number" step="0.01" class="aw-input" value="${escHtml(d.discount ?? 0)}" oninput="updateRegDraftField('discount', this.value)" />
                  </div>
                </div>
                <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
                  <div>
                    <label style="display:block;font-size:0.78rem;margin-bottom:4px;">${isAr ? 'ضريبة القيمة المضافة VAT (%):' : 'VAT (%):'}</label>
-                   <input id="doc-vat" type="number" step="0.01" class="aw-input" value="${escHtml(d.vatRate ?? 14)}" oninput="updateRegDraftField('vatRate', this.value, false)" />
+                   <input id="doc-vat" type="number" step="0.01" class="aw-input" value="${escHtml(d.vatRate ?? 14)}" oninput="updateRegDraftField('vatRate', this.value)" />
                  </div>
                  <div>
                    <label style="display:block;font-size:0.78rem;margin-bottom:4px;">${isAr ? 'خصم ضريبة المنبع (% إن وجدت):' : 'Withholding Tax WHT (%):'}</label>
-                   <input id="doc-wht" type="number" step="0.01" class="aw-input" value="${escHtml(d.whtRate ?? 0)}" placeholder="0" oninput="updateRegDraftField('whtRate', this.value, false)" />
+                   <input id="doc-wht" type="number" step="0.01" class="aw-input" value="${escHtml(d.whtRate ?? 0)}" placeholder="0" oninput="updateRegDraftField('whtRate', this.value)" />
                  </div>
                </div>
                <div>
                  <label style="display:block;font-size:0.78rem;margin-bottom:4px;">${isAr ? 'البيان / ملاحظات الفاتورة:' : 'Notes / Description:'}</label>
-                 <input id="doc-notes" type="text" class="aw-input" value="${escHtml(d.notes || '')}" oninput="updateRegDraftField('notes', this.value, false)" />
+                 <input id="doc-notes" type="text" class="aw-input" value="${escHtml(d.notes || '')}" oninput="updateRegDraftField('notes', this.value)" />
                </div>
                <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:8px;">
                  <button type="button" class="aw-btn aw-btn-outline" onclick="closeRegistrationPage()">${t('cancelBtn')}</button>
@@ -4690,14 +4931,31 @@ ${insights.map((ins) => `${ins.icon} **${ins.title}:** ${ins.detail}`).join('\n'
              </div>
            </div>
 
-           <div id="aw-live-preview-panel" style="display:grid;gap:14px;">
-             ${renderRegSidePreviewHtml()}
+           <div style="display:grid;gap:14px;">
+             <div class="aw-card" style="padding:16px;border-inline-start:4px solid #0284c7;">
+               <h4 style="margin:0 0 10px 0;">🧾 ${isAr ? 'ملخص الفاتورة التفصيلي أثناء التسجيل' : 'Detailed Invoice Breakdown'}</h4>
+               <div style="display:grid;gap:6px;font-size:0.86rem;">
+                 <div style="display:flex;justify-content:space-between;"><span>${isAr ? 'الجهة:' : 'Partner:'}</span><strong>${escHtml(selectedPartner?.name || '—')}</strong></div>
+                 <div style="display:flex;justify-content:space-between;"><span>${isAr ? 'الصنف / المخزن:' : 'Item / WH:'}</span><strong>${escHtml(selectedItem?.name || '—')} (${escHtml(selectedWh?.name || '—')})</strong></div>
+                 <div style="display:flex;justify-content:space-between;"><span>${isAr ? 'الإجمالي الفرعي (الكمية × السعر):' : 'Subtotal:'}</span><strong>${fmtNum(prev.subtotal)} EGP</strong></div>
+                 <div style="display:flex;justify-content:space-between;"><span>${isAr ? 'الخصم التجاري:' : 'Discount:'}</span><span>-${fmtNum(Number(d.discount || 0))} EGP</span></div>
+                 <div style="display:flex;justify-content:space-between;"><span>${isAr ? 'ضريبة القيمة المضافة:' : 'VAT:'}</span><span>+${fmtNum(prev.vatAmount)} EGP</span></div>
+                 ${prev.whtAmount > 0 ? `<div style="display:flex;justify-content:space-between;color:#f59e0b;font-weight:700;"><span>${isAr ? `خصم ضريبة المنبع (${Number(d.whtRate || 0)}%):` : `WHT (${Number(d.whtRate || 0)}%):`}</span><span>-${fmtNum(prev.whtAmount)} EGP</span></div>` : ''}
+                 <div style="display:flex;justify-content:space-between;padding-top:8px;border-top:1px solid var(--border);font-size:1.05rem;font-weight:800;color:#10b981;">
+                   <span>${isAr ? 'صافي قيمة الفاتورة:' : 'Net Invoice Total:'}</span>
+                   <span>${fmtNum(prev.grandTotal)} EGP</span>
+                 </div>
+               </div>
+             </div>
+
+             ${renderJournalPreviewBox(prev.lines, prev.totalDebit, prev.totalCredit, isAr)}
            </div>
          </div>
        `;
      }
 
      if (kind === 'STOCK') {
+       const prev = computeCommercialDraftPreview({ ...d, domain: 'INVENTORY', discount: 0, vatRate: 0, whtRate: 0 });
        return `
          <div class="aw-card" style="padding:18px;margin-bottom:14px;border-inline-start:4px solid var(--accent);">
            <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;">
@@ -4710,36 +4968,41 @@ ${insights.map((ins) => `${ins.icon} **${ins.title}:** ${ins.detail}`).join('\n'
          </div>
          <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(340px,1fr));gap:14px;align-items:start;">
            <div class="aw-card" style="padding:18px;display:grid;gap:10px;">
-             <select id="stk-type" class="aw-input" onchange="updateRegDraftField('type', this.value, false)">
+             <select id="stk-type" class="aw-input" onchange="updateRegDraftField('type', this.value)">
                <option value="IN" ${d.type === 'IN' ? 'selected' : ''}>${isAr ? 'إذن إضافة مخزنية (+)' : 'Stock In (+)'}</option>
                <option value="OUT" ${d.type === 'OUT' ? 'selected' : ''}>${isAr ? 'إذن صرف مخزني (-)' : 'Stock Out (-)'}</option>
                <option value="DEPT_RETURN" ${d.type === 'DEPT_RETURN' ? 'selected' : ''}>${isAr ? 'مرتجع من الأقسام (+)' : 'Dept Return (+)'}</option>
              </select>
-             <input id="stk-date" type="date" class="aw-input" value="${escHtml(d.date || new Date().toISOString().slice(0, 10))}" onchange="updateRegDraftField('date', this.value, false)" />
-             <select id="stk-wh" class="aw-input" onchange="updateRegDraftField('warehouseId', this.value, false)">
+             <input id="stk-date" type="date" class="aw-input" value="${escHtml(d.date || new Date().toISOString().slice(0, 10))}" onchange="updateRegDraftField('date', this.value)" />
+             <select id="stk-wh" class="aw-input" onchange="updateRegDraftField('warehouseId', this.value)">
                ${AWADENO.warehouses.map((w) => `<option value="${w.id}" ${d.warehouseId === w.id ? 'selected' : ''}>${w.code} — ${escHtml(w.name)}</option>`).join('')}
              </select>
-             <select id="stk-item" class="aw-input" onchange="updateRegDraftField('itemId', this.value, false)">
+             <select id="stk-item" class="aw-input" onchange="updateRegDraftField('itemId', this.value)">
                ${AWADENO.items.map((it) => `<option value="${it.id}" ${d.itemId === it.id ? 'selected' : ''}>${it.code} — ${escHtml(it.name)}</option>`).join('')}
              </select>
-             <input id="stk-qty" type="number" step="0.01" class="aw-input" value="${escHtml(d.qty ?? '')}" placeholder="${isAr ? 'الكمية' : 'Qty'}" oninput="updateRegDraftField('qty', this.value, false)" />
-             <input id="stk-price" type="number" step="0.01" class="aw-input" value="${escHtml(d.unitPrice ?? '')}" placeholder="${isAr ? 'التكلفة' : 'Unit Cost'}" oninput="updateRegDraftField('unitPrice', this.value, false)" />
+             <input id="stk-qty" type="number" step="0.01" class="aw-input" value="${escHtml(d.qty ?? '')}" placeholder="${isAr ? 'الكمية' : 'Qty'}" oninput="updateRegDraftField('qty', this.value)" />
+             <input id="stk-price" type="number" step="0.01" class="aw-input" value="${escHtml(d.unitPrice ?? '')}" placeholder="${isAr ? 'التكلفة' : 'Unit Cost'}" oninput="updateRegDraftField('unitPrice', this.value)" />
              <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:8px;">
                <button type="button" class="aw-btn aw-btn-outline" onclick="closeRegistrationPage()">${t('cancelBtn')}</button>
                <button type="button" class="aw-btn aw-btn-primary" onclick="submitStockVoucherModal('${d.id || ''}')">${t('saveBtn')}</button>
              </div>
            </div>
-           <div id="aw-live-preview-panel" style="display:grid;gap:14px;">
-             ${renderRegSidePreviewHtml()}
-           </div>
+           ${renderJournalPreviewBox(prev.lines, prev.totalDebit, prev.totalCredit, isAr)}
          </div>
        `;
      }
 
      if (kind === 'VOUCHER') {
        const isRec = (d.type || 'CASH_RECEIPT') === 'CASH_RECEIPT';
+       const amt = Number(d.amount || 0);
        const trCode = extractAccountCodeFromInput(d.treasuryDisplay || d.treasuryAccount || '1101');
        const crCode = extractAccountCodeFromInput(d.contraDisplay || d.contraAccount || '');
+       const lines = (amt > 0 && trCode && crCode && trCode !== crCode)
+         ? (isRec
+             ? [{ accountCode: trCode, debit: amt, credit: 0, memo: d.notes || 'سند استلام نقدية' }, { accountCode: crCode, debit: 0, credit: amt, memo: d.notes || 'سند استلام نقدية' }]
+             : [{ accountCode: crCode, debit: amt, credit: 0, memo: d.notes || 'سند صرف نقدية' }, { accountCode: trCode, debit: 0, credit: amt, memo: d.notes || 'سند صرف نقدية' }])
+         : [];
+       const tot = amt > 0 && lines.length ? amt : 0;
 
        return `
          <div class="aw-card" style="padding:18px;margin-bottom:14px;border-inline-start:4px solid var(--accent);">
@@ -4752,31 +5015,35 @@ ${insights.map((ins) => `${ins.icon} **${ins.title}:** ${ins.detail}`).join('\n'
            </div>
          </div>
          <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(340px,1fr));gap:14px;align-items:start;">
-           <div class="aw-card" style="padding:18px;display:grid;gap:10px;" oninput="updateRegDraftField('amount', $('vch-amount')?.value ?? '', false)" onchange="updateRegDraftField('amount', $('vch-amount')?.value ?? '', false)">
-             <select id="vch-type" class="aw-input" onchange="updateRegDraftField('type', this.value, false)">
+           <div class="aw-card" style="padding:18px;display:grid;gap:10px;">
+             <select id="vch-type" class="aw-input" onchange="updateRegDraftField('type', this.value)">
                <option value="CASH_RECEIPT" ${isRec ? 'selected' : ''}>${isAr ? 'سند استلام نقدية' : 'Cash Receipt'}</option>
                <option value="CASH_PAYMENT" ${!isRec ? 'selected' : ''}>${isAr ? 'سند صرف نقدية' : 'Cash Payment'}</option>
              </select>
-             <input id="vch-date" type="date" class="aw-input" value="${escHtml(d.date || new Date().toISOString().slice(0, 10))}" onchange="updateRegDraftField('date', this.value, false)" />
+             <input id="vch-date" type="date" class="aw-input" value="${escHtml(d.date || new Date().toISOString().slice(0, 10))}" onchange="updateRegDraftField('date', this.value)" />
              ${renderAccountSearchInput('vch-treasury-input', trCode, isAr ? 'حساب الخزينة / البنك:' : 'Cash/Bank Account:')}
              ${renderAccountSearchInput('vch-contra-input', crCode, isAr ? 'الحساب المقابل:' : 'Contra GL Account:')}
-             <input id="vch-amount" type="number" step="0.01" class="aw-input" value="${escHtml(d.amount ?? '')}" placeholder="${isAr ? 'المبلغ (EGP)' : 'Amount'}" oninput="updateRegDraftField('amount', this.value, false)" />
-             <input id="vch-notes" type="text" class="aw-input" value="${escHtml(d.notes || '')}" placeholder="${isAr ? 'البيان / الشرح' : 'Notes'}" oninput="updateRegDraftField('notes', this.value, false)" />
+             <input id="vch-amount" type="number" step="0.01" class="aw-input" value="${escHtml(d.amount ?? '')}" placeholder="${isAr ? 'المبلغ (EGP)' : 'Amount'}" oninput="updateRegDraftField('amount', this.value); updateRegDraftField('treasuryDisplay', $('vch-treasury-input')?.value || ''); updateRegDraftField('contraDisplay', $('vch-contra-input')?.value || '');" />
+             <input id="vch-notes" type="text" class="aw-input" value="${escHtml(d.notes || '')}" placeholder="${isAr ? 'البيان / الشرح' : 'Notes'}" oninput="updateRegDraftField('notes', this.value)" />
              <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:8px;">
                <button type="button" class="aw-btn aw-btn-outline" onclick="closeRegistrationPage()">${t('cancelBtn')}</button>
                <button type="button" class="aw-btn aw-btn-primary" onclick="submitCashVoucherModal('${d.id || ''}')">${t('saveBtn')}</button>
              </div>
            </div>
-           <div id="aw-live-preview-panel" style="display:grid;gap:14px;">
-             ${renderRegSidePreviewHtml()}
-           </div>
+           ${renderJournalPreviewBox(lines, tot, tot, isAr)}
          </div>
        `;
      }
 
      if (kind === 'JOURNAL') {
+       const amt = Number(d.amount || 0);
        const drCode = extractAccountCodeFromInput(d.drDisplay || d.drCode || '');
        const crCode = extractAccountCodeFromInput(d.crDisplay || d.crCode || '');
+       const desc = d.description || (isAr ? 'قيد يومية يدوي' : 'Manual Journal Entry');
+       const lines = (amt > 0 && drCode && crCode && drCode !== crCode)
+         ? [{ accountCode: drCode, debit: amt, credit: 0, memo: desc }, { accountCode: crCode, debit: 0, credit: amt, memo: desc }]
+         : [];
+       const tot = amt > 0 && lines.length ? amt : 0;
 
        return `
          <div class="aw-card" style="padding:18px;margin-bottom:14px;border-inline-start:4px solid var(--accent);">
@@ -4789,20 +5056,18 @@ ${insights.map((ins) => `${ins.icon} **${ins.title}:** ${ins.detail}`).join('\n'
            </div>
          </div>
          <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(340px,1fr));gap:14px;align-items:start;">
-           <div class="aw-card" style="padding:18px;display:grid;gap:10px;" oninput="updateRegDraftField('amount', $('je-amount')?.value ?? '', false)" onchange="updateRegDraftField('amount', $('je-amount')?.value ?? '', false)">
-             <input id="je-date" type="date" class="aw-input" value="${escHtml(d.date || new Date().toISOString().slice(0, 10))}" onchange="updateRegDraftField('date', this.value, false)" />
+           <div class="aw-card" style="padding:18px;display:grid;gap:10px;">
+             <input id="je-date" type="date" class="aw-input" value="${escHtml(d.date || new Date().toISOString().slice(0, 10))}" onchange="updateRegDraftField('date', this.value)" />
              ${renderAccountSearchInput('je-dr-input', drCode, isAr ? 'الحساب المدين:' : 'Debit Account:')}
              ${renderAccountSearchInput('je-cr-input', crCode, isAr ? 'الحساب الدائن:' : 'Credit Account:')}
-             <input id="je-amount" type="number" step="0.01" class="aw-input" value="${escHtml(d.amount ?? '')}" placeholder="${isAr ? 'المبلغ (EGP)' : 'Amount'}" oninput="updateRegDraftField('amount', this.value, false)" />
-             <input id="je-desc" type="text" class="aw-input" value="${escHtml(d.description || '')}" placeholder="${isAr ? 'شرح القيد' : 'Description'}" oninput="updateRegDraftField('description', this.value, false)" />
+             <input id="je-amount" type="number" step="0.01" class="aw-input" value="${escHtml(d.amount ?? '')}" placeholder="${isAr ? 'المبلغ (EGP)' : 'Amount'}" oninput="updateRegDraftField('amount', this.value); updateRegDraftField('drDisplay', $('je-dr-input')?.value || ''); updateRegDraftField('crDisplay', $('je-cr-input')?.value || '');" />
+             <input id="je-desc" type="text" class="aw-input" value="${escHtml(d.description || '')}" placeholder="${isAr ? 'شرح القيد' : 'Description'}" oninput="updateRegDraftField('description', this.value)" />
              <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:8px;">
                <button type="button" class="aw-btn aw-btn-outline" onclick="closeRegistrationPage()">${t('cancelBtn')}</button>
                <button type="button" class="aw-btn aw-btn-primary" onclick="submitManualJournalModal('${d.editId || ''}')">${t('saveBtn')}</button>
              </div>
            </div>
-           <div id="aw-live-preview-panel" style="display:grid;gap:14px;">
-             ${renderRegSidePreviewHtml()}
-           </div>
+           ${renderJournalPreviewBox(lines, tot, tot, isAr)}
          </div>
        `;
      }
@@ -5959,31 +6224,57 @@ ${insights.map((ins) => `${ins.icon} **${ins.title}:** ${ins.detail}`).join('\n'
        showHeader: true,
        showFooter: true,
        showDate: true,
-       pageSize: 'A4'
+       pageSize: 'A4',
+       removeProgramLogo: false,
+       showCustomPrintLogo: false,
+       customPrintLogoSrc: ''
      };
    }
+
+   window.handlePrintLogoUpload = function (inputEl) {
+     if (!hasActionPermission('print_logo_manage') && !hasActionPermission('settings_manage')) {
+       return alert(AWADENO.lang === 'ar' ? '⛔ لا تملك صلاحية تعديل لوجو ورقة الطباعة.' : '⛔ No permission to change print logo.');
+     }
+     const file = inputEl?.files?.[0];
+     if (!file) return;
+     const reader = new FileReader();
+     reader.onload = function (ev) {
+       const dataUrl = String(ev.target?.result || '');
+       if (!dataUrl) return;
+       const prev = $('prt-custom-logo-prev');
+       const hid = $('prt-custom-logo-src');
+       const chk = $('prt-show-custom-logo');
+       if (prev) prev.src = dataUrl;
+       if (hid) hid.value = dataUrl;
+       if (chk) chk.checked = true;
+     };
+     reader.readAsDataURL(file);
+   };
 
    window.openPrintDesignModal = function () {
      if (!guardAction('settings_manage', 'تصميم شكل ورقة الطباعة')) return;
      const isAr = AWADENO.lang === 'ar';
-     const ps = AWADENO.printSettings;
+     const ps = AWADENO.printSettings || {};
+     const canLogo = hasActionPermission('print_logo_manage') || hasActionPermission('settings_manage');
+     const activeCustomLogo = ps.customPrintLogoSrc || '';
+
      const root = ensureModalContainer();
      root.innerHTML = `
        <div style="position:fixed;inset:0;background:rgba(0,0,0,0.65);display:flex;align-items:center;justify-content:center;z-index:9999;padding:14px;">
-         <div class="aw-card" style="width:100%;max-width:480px;padding:18px;">
-           <h3 style="margin:0 0 12px 0;">🖨️ ${isAr ? 'تصميم شكل ورقة الطباعة (Print Sheet Designer)' : 'Print Sheet Designer'}</h3>
+         <div class="aw-card" style="width:100%;max-width:500px;max-height:90vh;overflow-y:auto;padding:18px;">
+           <h3 style="margin:0 0 12px 0;">🖨️ ${isAr ? 'تصميم شكل ورقة الطباعة ولوجو الشركة' : 'Print Sheet & Company Logo Designer'}</h3>
            <div style="display:grid;gap:10px;">
              <div>
                <label style="display:block;font-size:0.78rem;margin-bottom:4px;">${isAr ? 'اسم الكيان / الشركة في الترويسة:' : 'Header Entity Name:'}</label>
-               <input id="prt-cmp" class="aw-input" value="${escHtml(ps.companyName)}" />
+               <input id="prt-cmp" class="aw-input" value="${escHtml(ps.companyName || '')}" />
              </div>
              <div>
                <label style="display:block;font-size:0.78rem;margin-bottom:4px;">${isAr ? 'نص الترويسة العلوية:' : 'Header Subtitle / Note:'}</label>
-               <input id="prt-hdr" class="aw-input" value="${escHtml(ps.headerNote)}" />
+               <input id="prt-hdr" class="aw-input" value="${escHtml(ps.headerNote || '')}" />
              </div>
              <div>
                <label style="display:block;font-size:0.78rem;margin-bottom:4px;">${isAr ? 'نص التذييل السفلي:' : 'Footer Note:'}</label>
-               <input id="prt-ftr" class="aw-input" value="${escHtml(ps.footerNote)}" />
+               <input id="prt-ftr" class="aw-input" value="${escHtml(ps.footerNote || '')}" />
              </div>
              <div>
                <label style="display:block;font-size:0.78rem;margin-bottom:4px;">${isAr ? 'مقاس الورقة:' : 'Paper Size:'}</label>
@@ -5993,10 +6284,29 @@ ${insights.map((ins) => `${ins.icon} **${ins.title}:** ${ins.detail}`).join('\n'
                  <option value="Letter" ${ps.pageSize === 'Letter' ? 'selected' : ''}>Letter</option>
                </select>
              </div>
+
+             <div style="border:1px solid var(--border);border-radius:8px;padding:10px;display:grid;gap:8px;background:var(--bg-kpi);">
+               <strong style="font-size:0.82rem;">🎨 ${isAr ? 'إدارة لوجو الورقة المطبوعة (إزالة لوجو البرنامج / إضافة لوجو الشركة):' : 'Print Sheet Logo Controls:'}</strong>
+               <label style="font-size:0.83rem;color:#ef4444;font-weight:700;">
+                 <input id="prt-rm-prog-logo" type="checkbox" ${ps.removeProgramLogo ? 'checked' : ''} ${canLogo ? '' : 'disabled'} />
+                 ${isAr ? 'إزالة لوجو البرنامج من ورقة الطباعة' : 'Remove program logo from print sheet'}
+               </label>
+               <label style="font-size:0.83rem;color:#10b981;font-weight:700;">
+                 <input id="prt-show-custom-logo" type="checkbox" ${ps.showCustomPrintLogo ? 'checked' : ''} ${canLogo ? '' : 'disabled'} />
+                 ${isAr ? 'إظهار لوجو الشركة / المستخدم المخصص على الورقة' : 'Show custom company/user logo on print sheet'}
+               </label>
+               <input type="file" accept="image/*" class="aw-input" onchange="handlePrintLogoUpload(this)" ${canLogo ? '' : 'disabled'} />
+               <input id="prt-custom-logo-src" type="hidden" value="${escHtml(activeCustomLogo)}" />
+               <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
+                 <img id="prt-custom-logo-prev" src="${escHtml(activeCustomLogo || DEFAULT_AWADENO_LOGO_SVG)}" alt="Custom Print Logo" style="width:46px;height:46px;object-fit:contain;border-radius:8px;border:1px solid var(--border);background:var(--bg-card);" />
+                 <button type="button" class="aw-btn-sm aw-btn-danger" onclick="$('prt-custom-logo-src').value=''; $('prt-custom-logo-prev').src='${DEFAULT_AWADENO_LOGO_SVG}'; $('prt-show-custom-logo').checked=false;">${isAr ? 'مسح اللوجو المخصص' : 'Clear Custom Logo'}</button>
+               </div>
+             </div>
+
              <div style="display:flex;gap:14px;flex-wrap:wrap;font-size:0.84rem;">
-               <label><input id="prt-show-hdr" type="checkbox" ${ps.showHeader ? 'checked' : ''} /> ${isAr ? 'إظهار الترويسة' : 'Show Header'}</label>
-               <label><input id="prt-show-ftr" type="checkbox" ${ps.showFooter ? 'checked' : ''} /> ${isAr ? 'إظهار التذييل' : 'Show Footer'}</label>
-               <label><input id="prt-show-dt" type="checkbox" ${ps.showDate ? 'checked' : ''} /> ${isAr ? 'إظهار تاريخ الطباعة' : 'Show Print Date'}</label>
+               <label><input id="prt-show-hdr" type="checkbox" ${ps.showHeader !== false ? 'checked' : ''} /> ${isAr ? 'إظهار الترويسة' : 'Show Header'}</label>
+               <label><input id="prt-show-ftr" type="checkbox" ${ps.showFooter !== false ? 'checked' : ''} /> ${isAr ? 'إظهار التذييل' : 'Show Footer'}</label>
+               <label><input id="prt-show-dt" type="checkbox" ${ps.showDate !== false ? 'checked' : ''} /> ${isAr ? 'إظهار تاريخ الطباعة' : 'Show Print Date'}</label>
              </div>
            </div>
            <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:14px;">
@@ -6014,6 +6324,9 @@ ${insights.map((ins) => `${ins.icon} **${ins.title}:** ${ins.detail}`).join('\n'
        headerNote: ($('prt-hdr').value || '').trim(),
        footerNote: ($('prt-ftr').value || '').trim(),
        pageSize: $('prt-size').value || 'A4',
+       removeProgramLogo: $('prt-rm-prog-logo') ? $('prt-rm-prog-logo').checked : false,
+       showCustomPrintLogo: $('prt-show-custom-logo') ? $('prt-show-custom-logo').checked : false,
+       customPrintLogoSrc: $('prt-custom-logo-src') ? $('prt-custom-logo-src').value : '',
        showHeader: $('prt-show-hdr').checked,
        showFooter: $('prt-show-ftr').checked,
        showDate: $('prt-show-dt').checked
@@ -6256,13 +6569,24 @@ ${insights.map((ins) => `${ins.icon} **${ins.title}:** ${ins.detail}`).join('\n'
        case 'tax': contentHtml = renderTaxSummaryView(); break;
        case 'reports': contentHtml = renderUnifiedReportsHub(); break;
        case 'settings': contentHtml = renderSettingsView(); break;
+       case 'item_card': contentHtml = renderItemCardReportView(); break;
+       case 'stagnant': contentHtml = renderStagnantItemsReportView(); break;
+       case 'turnover': contentHtml = renderTurnoverReportView(); break;
+       case 'stock_ledger': contentHtml = renderComprehensiveStockLedgerView(); break;
        case 'logo_studio': contentHtml = renderProgramLogoStudioView(); break;
        case 'permissions': contentHtml = renderPermissionsView(); break;
        default: contentHtml = renderDashboardSummary(); break;
      }
      }
    
-     const activeMod = MODULES.find((m) => m.id === AWADENO.currentTab) || MODULES[0];
+     const STANDALONE_TABS = [
+       { id: 'item_card', icon: '📋', ar: 'حركة صنف تفصيلي', en: 'Item Movement Card' },
+       { id: 'stagnant', icon: '🧊', ar: 'رواكد المخازن', en: 'Stagnant Items' },
+       { id: 'turnover', icon: '🔄', ar: 'معدل دوران الأصناف', en: 'Inventory Turnover' },
+       { id: 'stock_ledger', icon: '📦', ar: 'حركات المخازن الشاملة', en: 'Full Stock Ledger' },
+       { id: 'permissions', icon: '🔐', ar: 'المستخدمون والصلاحيات', en: 'Users & Permissions' }
+     ];
+     const activeMod = [...MODULES, ...STANDALONE_TABS].find((m) => m.id === AWADENO.currentTab) || MODULES[0];
    
      root.innerHTML = `
        ${baseCss}
@@ -6291,9 +6615,13 @@ ${insights.map((ins) => `${ins.icon} **${ins.title}:** ${ins.detail}`).join('\n'
    
          <main class="aw-main">
            <div class="aw-topbar">
-             <div style="display:flex;align-items:center;gap:8px;">
+             <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
                <button type="button" class="aw-btn-sm" onclick="toggleSidebarDrawer()">☰</button>
                <strong style="font-size:0.93rem;">${activeMod.icon} ${AWADENO.lang === 'ar' ? activeMod.ar : activeMod.en}</strong>
+               ${(AWADENO.currentTab !== 'dashboard' || (AWADENO.regPage && AWADENO.regPage.active)) ? `
+                 <button type="button" class="aw-btn-sm" onclick="goBackTab()">← ${AWADENO.lang === 'ar' ? 'رجوع' : 'Back'}</button>
+                 <button type="button" class="aw-btn-sm aw-btn-danger" onclick="closeCurrentTabToDashboard()">✕ ${AWADENO.lang === 'ar' ? 'إغلاق' : 'Close'}</button>
+               ` : ''}
              </div>
              <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
                <button type="button" class="aw-btn-sm" onclick="toggleThemeMode()">${AWADENO.theme === 'sky' ? '🌙 ' + t('darkTheme') : '☀️ ' + t('skyTheme')}</button>
@@ -6306,7 +6634,8 @@ ${insights.map((ins) => `${ins.icon} **${ins.title}:** ${ins.detail}`).join('\n'
            <div class="aw-print-header">
              <div>
                <div style="display:flex;align-items:center;gap:10px;">
-                 ${AWADENO.logoSettings?.showInPrint !== false ? `<img src="${escHtml(AWADENO.logoSettings?.src || DEFAULT_AWADENO_LOGO_SVG)}" alt="Logo" style="width:44px;height:44px;object-fit:contain;border-radius:${getLogoRadiusCss(AWADENO.logoSettings?.shape)};" />` : ''}
+                 ${(!AWADENO.printSettings?.removeProgramLogo && AWADENO.logoSettings?.showInPrint !== false) ? `<img src="${escHtml(AWADENO.logoSettings?.src || DEFAULT_AWADENO_LOGO_SVG)}" alt="Program Logo" style="width:44px;height:44px;object-fit:contain;border-radius:${getLogoRadiusCss(AWADENO.logoSettings?.shape)};" />` : ''}
+                 ${(AWADENO.printSettings?.showCustomPrintLogo && AWADENO.printSettings?.customPrintLogoSrc) ? `<img src="${escHtml(AWADENO.printSettings.customPrintLogoSrc)}" alt="Company Logo" style="width:48px;height:48px;object-fit:contain;border-radius:8px;" />` : ''}
                  <div style="font-size:1.15rem;font-weight:800;">${escHtml(AWADENO.printSettings?.companyName || AWADENO.logoSettings?.brandName || 'AWADENO ERP')}</div>
                </div>
                <div style="font-size:0.82rem;opacity:0.8;">${escHtml(AWADENO.printSettings?.headerNote || '')}</div>
@@ -6520,4 +6849,4 @@ ${insights.map((ins) => `${ins.icon} **${ins.title}:** ${ins.detail}`).join('\n'
 
    export { AWADENO, renderApp, computeAccountStatement, computeStatementOfCashFlows, computeIncomeStatement, computeBalanceSheet };
    
-analyzed in code
+ analyzed in code
