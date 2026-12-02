@@ -677,6 +677,157 @@ app
      }
    }
 
+
+   /* =========================================================
+      OFFLINE-FIRST RESILIENCE, SERVICE WORKER & AUTO-SYNC QUEUE
+      ========================================================= */
+
+   if (!AWADENO.offlineState) {
+     AWADENO.offlineState = {
+       isOnline: typeof navigator !== 'undefined' ? Boolean(navigator.onLine) : true,
+       pendingSyncCount: 0,
+       lastOfflineNoticeAt: null,
+       swRegistered: false
+     };
+   }
+
+   window.registerAwadenoServiceWorker = function () {
+     if (typeof navigator === 'undefined' || !('serviceWorker' in navigator)) return;
+     if (window.location.protocol !== 'https:' && window.location.hostname !== 'localhost' && window.location.hostname !== '127.0.0.1') {
+       return;
+     }
+     try {
+       const swCode = `
+         const CACHE_NAME = 'awadeno-erp-offline-v1';
+         self.addEventListener('install', (event) => {
+           self.skipWaiting();
+           event.waitUntil(
+             caches.open(CACHE_NAME).then((cache) => cache.addAll(['./']).catch(() => {}))
+           );
+         });
+         self.addEventListener('activate', (event) => {
+           event.waitUntil(
+             caches.keys().then((keys) => Promise.all(
+               keys.filter((k) => k !== CACHE_NAME).map((k) => caches.delete(k))
+             )).then(() => self.clients.claim())
+           );
+         });
+         self.addEventListener('fetch', (event) => {
+           if (event.request.method !== 'GET') return;
+           const url = new URL(event.request.url);
+           if (url.origin !== self.location.origin) return;
+           event.respondWith(
+             caches.match(event.request).then((cached) => {
+               const netFetch = fetch(event.request).then((resp) => {
+                 if (resp && resp.status === 200) {
+                   const copy = resp.clone();
+                   caches.open(CACHE_NAME).then((c) => c.put(event.request, copy)).catch(() => {});
+                 }
+                 return resp;
+               }).catch(() => cached);
+               return cached || netFetch;
+             })
+           );
+         });
+       `;
+       const blob = new Blob([swCode], { type: 'application/javascript' });
+       const swUrl = URL.createObjectURL(blob);
+       navigator.serviceWorker.register(swUrl, { scope: './' }).then(() => {
+         AWADENO.offlineState.swRegistered = true;
+       }).catch(() => {});
+     } catch (_) {}
+   };
+
+   function markPendingCloudSync(pending = true) {
+     AWADENO.offlineState.pendingSyncCount = pending ? (Number(AWADENO.offlineState.pendingSyncCount || 0) + 1) : 0;
+     safeSetStorage('awadeno_pending_sync_v1', {
+       pending: Boolean(pending),
+       count: AWADENO.offlineState.pendingSyncCount,
+       updatedAt: new Date().toISOString()
+     });
+   }
+
+   window.flushOfflineSyncQueueWhenOnline = async function () {
+     const isOnlineNow = typeof navigator !== 'undefined' ? Boolean(navigator.onLine) : true;
+     AWADENO.offlineState.isOnline = isOnlineNow;
+     if (!isOnlineNow) return false;
+
+     const q = safeGetStorage('awadeno_pending_sync_v1', { pending: false });
+     if (!q?.pending) return true;
+
+     try {
+       if (typeof window.pushSnapshotToSupabase === 'function') {
+         await window.pushSnapshotToSupabase(false);
+       }
+       if (AWADENO.backupConfig?.autoGoogleDriveSync !== false && AWADENO.backupConfig?.googleDriveWebhookUrl && typeof window.syncBackupToGoogleDriveNow === 'function') {
+         await window.syncBackupToGoogleDriveNow(false).catch(() => {});
+       }
+       markPendingCloudSync(false);
+       renderApp();
+       return true;
+     } catch (_) {
+       return false;
+     }
+   };
+
+   if (typeof window !== 'undefined') {
+     window.addEventListener('online', () => {
+       AWADENO.offlineState.isOnline = true;
+       window.flushOfflineSyncQueueWhenOnline();
+     });
+     window.addEventListener('offline', () => {
+       AWADENO.offlineState.isOnline = false;
+       AWADENO.offlineState.lastOfflineNoticeAt = new Date().toLocaleTimeString();
+       renderApp();
+     });
+   }
+
+   window.exportStandaloneOfflinePackage = function () {
+     if (!guardAction('settings_manage', 'تصدير حزمة الأوف لاين')) return;
+     const snapshot = buildFullBackupPayload();
+     const htmlDoc = `<!DOCTYPE html>
+<html lang="${AWADENO.lang === 'en' ? 'en' : 'ar'}" dir="${AWADENO.lang === 'en' ? 'ltr' : 'rtl'}">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AWADENO ERP — Offline Snapshot</title>
+  <style>
+    body { font-family: 'Segoe UI', Tahoma, sans-serif; margin: 20px; background: #060d1f; color: #f1f5f9; }
+    .box { max-width: 780px; margin: 0 auto; background: #0c1936; border: 1px solid #1e3a6e; border-radius: 12px; padding: 20px; }
+    .btn { padding: 10px 16px; border-radius: 8px; border: none; background: #38bdf8; color: #060d1f; font-weight: 700; cursor: pointer; }
+    pre { background: #060d1f; border: 1px solid #1e3a6e; border-radius: 8px; padding: 12px; max-height: 360px; overflow: auto; font-size: 0.78rem; }
+  </style>
+</head>
+<body>
+  <div class="box">
+    <h2>📦 AWADENO ERP — نسخة بيانات أوف لاين محفوظة</h2>
+    <p>تاريخ التصدير: ${escHtml(snapshot.exportedAt)}</p>
+    <button class="btn" onclick="downloadSnapshot()">💾 تحميل ملف النسخة (.json)</button>
+    <pre id="raw-json">${escHtml(JSON.stringify(snapshot, null, 2))}</pre>
+  </div>
+  <script>
+    function downloadSnapshot() {
+      const txt = document.getElementById('raw-json').textContent;
+      const blob = new Blob([txt], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = 'AWADENO_Offline_Data_' + new Date().toISOString().slice(0, 10) + '.json';
+      a.click();
+      URL.revokeObjectURL(url);
+    }
+  </script>
+</body>
+</html>`;
+     const blob = new Blob([htmlDoc], { type: 'text/html;charset=utf-8' });
+     const url = URL.createObjectURL(blob);
+     const a = document.createElement('a');
+     a.href = url;
+     a.download = `AWADENO_Offline_Bundle_${new Date().toISOString().slice(0, 10)}.html`;
+     a.click();
+     URL.revokeObjectURL(url);
+   };
+
    function persistAllData() {
      safeSetStorage(STORAGE_KEYS.accounts, AWADENO.accounts);
      safeSetStorage(STORAGE_KEYS.entries, AWADENO.journalEntries);
@@ -688,7 +839,11 @@ app
      safeSetStorage(STORAGE_KEYS.manufacturing, AWADENO.manufacturing);
      safeSetStorage(STORAGE_KEYS.sectors, AWADENO.sectors);
      runAutoBackupsAfterSave();
-     pushSnapshotToSupabase(false);
+     if (typeof navigator !== 'undefined' && !navigator.onLine) {
+       markPendingCloudSync(true);
+     } else {
+       pushSnapshotToSupabase(false);
+     }
    }
    
    window.pushSnapshotToSupabase = async function (showAlert = false) {
@@ -3616,6 +3771,7 @@ ${insights.map((ins) => `${ins.icon} **${ins.title}:** ${ins.detail}`).join('\n'
            <button type="button" class="aw-btn aw-btn-outline" onclick="pullSnapshotFromSupabase(true)">⬇️ ${isAr ? 'سحب من Supabase' : 'Pull from Supabase'}</button>
            <button type="button" class="aw-btn aw-btn-success" onclick="downloadJsonBackup()">💾 ${isAr ? 'تحميل نسخة JSON للجهاز الآن' : 'Download JSON Now'}</button>
            <button type="button" class="aw-btn aw-btn-outline" onclick="syncBackupToGoogleDriveNow(true)">☁️ ${isAr ? 'إرسال نسخة لجوجل درايف الآن' : 'Send to Drive Now'}</button>
+           <button type="button" class="aw-btn aw-btn-primary" onclick="exportStandaloneOfflinePackage()">📦 ${isAr ? 'تصدير حزمة أوف لاين (.html)' : 'Export Offline Bundle'}</button>
          </div>
        </div>
 
@@ -6759,6 +6915,9 @@ ${insights.map((ins) => `${ins.icon} **${ins.title}:** ${ins.detail}`).join('\n'
                ` : ''}
              </div>
              <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+               <span style="padding:4px 9px;border-radius:6px;font-size:0.76rem;font-weight:700;background:${(typeof navigator !== 'undefined' && navigator.onLine) ? 'rgba(16,185,129,0.16)' : 'rgba(245,158,11,0.18)'};color:${(typeof navigator !== 'undefined' && navigator.onLine) ? '#10b981' : '#f59e0b'};">
+                 ${(typeof navigator !== 'undefined' && navigator.onLine) ? (AWADENO.lang === 'ar' ? '🟢 متصل' : '🟢 Online') : (AWADENO.lang === 'ar' ? '🟡 أوف لاين' : '🟡 Offline')}
+               </span>
                <button type="button" class="aw-btn-sm" onclick="toggleThemeMode()">${AWADENO.theme === 'sky' ? '🌙 ' + t('darkTheme') : '☀️ ' + t('skyTheme')}</button>
                <button type="button" class="aw-btn-sm" onclick="toggleLangMode()">${AWADENO.lang === 'ar' ? 'EN' : 'عربي'}</button>
                ${hasActionPermission('print') ? `<button type="button" class="aw-btn-sm" onclick="triggerSystemPrint()">🖨️ ${AWADENO.lang === 'ar' ? 'طباعة' : 'Print'}</button>` : ''}
@@ -6808,6 +6967,16 @@ ${insights.map((ins) => `${ins.icon} **${ins.title}:** ${ins.detail}`).join('\n'
 
    loadSystemUsers();
    loadSession();
+   try {
+     const savedPending = safeGetStorage('awadeno_pending_sync_v1', null);
+     if (savedPending && typeof savedPending === 'object') {
+       AWADENO.offlineState.pendingSyncCount = Number(savedPending.count || (savedPending.pending ? 1 : 0));
+     }
+     window.registerAwadenoServiceWorker();
+     if (typeof navigator !== 'undefined' && navigator.onLine) {
+       window.flushOfflineSyncQueueWhenOnline();
+     }
+   } catch (_) {}
 
    try {
      const lastLeftAt = Number(localStorage.getItem(LAST_LEFT_KEY) || 0);
@@ -6985,4 +7154,3 @@ ${insights.map((ins) => `${ins.icon} **${ins.title}:** ${ins.detail}`).join('\n'
    export { AWADENO, renderApp, computeAccountStatement, computeStatementOfCashFlows, computeIncomeStatement, computeBalanceSheet };
    
  analyzed in code
-analyzed in code
