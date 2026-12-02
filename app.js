@@ -1055,6 +1055,7 @@ app
      }
      persistAllData();
      renderApp();
+     triggerPostSavePrintSheetIfEnabled(AWADENO.lang === 'ar' ? `تم حفظ وترحيل السند رقم (${voucherRecord.voucherNo}) بقيمة ${fmtNum(voucherRecord.amount)} EGP.` : `Voucher ${voucherRecord.voucherNo} saved.`);
      return true;
    };
    
@@ -1068,6 +1069,7 @@ app
    };
    
    window.saveCashVoucher = function (voucherData) {
+     if (voucherData.id && !guardPostSaveMutation('edit', 'تعديل سند نقدي بعد التسجيل')) return false;
      if (!guardAction(voucherData.id ? 'edit' : 'create', voucherData.id ? 'تعديل سند نقدي' : 'تسجيل سند نقدي')) return false;
      if (!guardAction('approve', 'اعتماد وترحيل السند النقدي')) return false;
      const isEdit = Boolean(voucherData.id);
@@ -1122,7 +1124,7 @@ app
    };
    
    window.deleteCashVoucher = function (id) {
-     if (!guardAction('delete', 'حذف سند نقدي')) return;
+     if (!guardAction('delete', 'حذف سند نقدي') || !guardPostSaveMutation('delete', 'حذف سند نقدي بعد التسجيل')) return;
      if (!confirm('هل أنت متأكد من حذف هذا السند النقدي وإلغاء قيده المحاسبي؟')) return;
      AWADENO.cashVouchers = AWADENO.cashVouchers.filter((v) => v.id !== id);
      deleteJournalBySource(id);
@@ -1376,6 +1378,7 @@ app
    }
    
    window.saveCommercialOrStockTx = function (txData) {
+     if (txData.id && !guardPostSaveMutation('edit', 'تعديل مستند بعد التسجيل')) return false;
      if (!guardAction(txData.id ? 'edit' : 'create', txData.id ? 'تعديل مستند' : 'تسجيل مستند')) return false;
      if (!guardAction('approve', 'ترحيل المستند محاسبيًا')) return false;
      const id = txData.id || uid('DOC');
@@ -1473,11 +1476,12 @@ app
    
      persistAllData();
      renderApp();
+     triggerPostSavePrintSheetIfEnabled(AWADENO.lang === 'ar' ? `تم حفظ وترحيل المستند رقم (${record.docNo}) بإجمالي ${fmtNum(record.grandTotal)} EGP.` : `Document ${record.docNo} saved.`);
      return true;
    };
    
    window.deleteDocTx = function (id) {
-     if (!guardAction('delete', 'حذف مستند')) return;
+     if (!guardAction('delete', 'حذف مستند') || !guardPostSaveMutation('delete', 'حذف مستند بعد التسجيل')) return;
      if (!confirm('تأكيد حذف المستند وعكس أثره المخزني والمحاسبي؟')) return;
      AWADENO.transactions = AWADENO.transactions.filter((x) => x.id !== id);
      deleteJournalBySource(id);
@@ -1486,7 +1490,7 @@ app
    };
    
    window.deleteJournalEntry = function (id) {
-     if (!guardAction('delete', 'حذف قيد محاسبي')) return;
+     if (!guardAction('delete', 'حذف قيد محاسبي') || !guardPostSaveMutation('delete', 'حذف قيد محاسبي بعد التسجيل')) return;
      if (!confirm('هل أنت متأكد من حذف هذا القيد المحاسبي؟')) return;
      AWADENO.journalEntries = AWADENO.journalEntries.filter((je) => je.id !== id);
      persistAllData();
@@ -4188,7 +4192,7 @@ ${insights.map((ins) => `${ins.icon} **${ins.title}:** ${ins.detail}`).join('\n'
        modules: ['dashboard', 'ai_copilot', 'accounts', 'treasury', 'sales', 'purchases', 'inventory', 'manufacturing', 'hospitals', 'pharmacies', 'shops', 'malls', 'partners', 'tax', 'reports', 'settings', 'permissions'],
        actions: {
          create: true, edit: true, delete: true, approve: true, sync: true, export: true, audit_view: true, settings_manage: true,
-         mfg_manage: true, hospital_manage: true, pharmacy_manage: true, shop_manage: true, mall_manage: true, print: true, print_logo_manage: true, change_own_password: true, change_others_password: true
+         mfg_manage: true, hospital_manage: true, pharmacy_manage: true, shop_manage: true, mall_manage: true, print: true, edit_after_post: true, delete_after_post: true, print_logo_manage: true, change_own_password: true, change_others_password: true
        }
      },
      ACCOUNTANT: {
@@ -4197,7 +4201,7 @@ ${insights.map((ins) => `${ins.icon} **${ins.title}:** ${ins.detail}`).join('\n'
        modules: ['dashboard', 'ai_copilot', 'accounts', 'treasury', 'sales', 'purchases', 'inventory', 'manufacturing', 'hospitals', 'pharmacies', 'shops', 'malls', 'partners', 'tax', 'reports'],
        actions: {
          create: true, edit: true, delete: false, approve: true, sync: true, export: true, audit_view: true, settings_manage: false,
-         mfg_manage: true, hospital_manage: true, pharmacy_manage: true, shop_manage: true, mall_manage: true, print: true, print_logo_manage: true, change_own_password: true, change_others_password: true
+         mfg_manage: true, hospital_manage: true, pharmacy_manage: true, shop_manage: true, mall_manage: true, print: true, edit_after_post: true, delete_after_post: true, print_logo_manage: true, change_own_password: true, change_others_password: true
        }
      },
      TREASURY: {
@@ -4333,6 +4337,28 @@ ${insights.map((ins) => `${ins.icon} **${ins.title}:** ${ins.detail}`).join('\n'
        ? `⛔ لا تملك صلاحية تنفيذ (${labelAr}) وفق إعدادات المستخدم الحالية.`
        : `⛔ Permission denied for (${labelAr}) under your current user role.`);
      return false;
+   }
+
+   function guardPostSaveMutation(mode, labelAr = 'تعديل/حذف بعد التسجيل') {
+     if (mode === 'edit') {
+       if (!hasActionPermission('edit') || !hasActionPermission('edit_after_post')) {
+         alert(AWADENO.lang === 'ar'
+           ? `⛔ لا تملك صلاحية (${labelAr}) بعد التسجيل.`
+           : `⛔ No permission for (${labelAr}) after posting.`);
+         return false;
+       }
+       return true;
+     }
+     if (mode === 'delete') {
+       if (!hasActionPermission('delete') || !hasActionPermission('delete_after_post')) {
+         alert(AWADENO.lang === 'ar'
+           ? `⛔ لا تملك صلاحية (${labelAr}) بعد التسجيل.`
+           : `⛔ No permission for (${labelAr}) after posting.`);
+         return false;
+       }
+       return true;
+     }
+     return true;
    }
    
    window.saveSystemUserRole = function (userData) {
@@ -4501,6 +4527,8 @@ ${insights.map((ins) => `${ins.icon} **${ins.title}:** ${ins.detail}`).join('\n'
                  <label><input id="act-delete" type="checkbox" ${currentActs.delete ? 'checked' : ''} /> ${AWADENO.lang === 'ar' ? 'حذف' : 'Delete'}</label>
                  <label><input id="act-approve" type="checkbox" ${currentActs.approve ? 'checked' : ''} /> ${AWADENO.lang === 'ar' ? 'اعتماد وترحيل القيود' : 'Approve & Post'}</label>
                  <label><input id="act-sync" type="checkbox" ${currentActs.sync ? 'checked' : ''} /> ${AWADENO.lang === 'ar' ? 'مزامنة سحابية' : 'Cloud Sync'}</label>
+                 <label><input id="act-edit-post" type="checkbox" ${currentActs.edit_after_post !== false ? 'checked' : ''} /> ${AWADENO.lang === 'ar' ? 'تعديل بعد التسجيل' : 'Edit After Post'}</label>
+                 <label><input id="act-del-post" type="checkbox" ${currentActs.delete_after_post !== false ? 'checked' : ''} /> ${AWADENO.lang === 'ar' ? 'حذف بعد التسجيل' : 'Delete After Post'}</label>
                  <label><input id="act-export" type="checkbox" ${currentActs.export ? 'checked' : ''} /> ${AWADENO.lang === 'ar' ? 'تصدير تقارير' : 'Export'}</label>
                  <label><input id="act-audit" type="checkbox" ${currentActs.audit_view ? 'checked' : ''} /> ${AWADENO.lang === 'ar' ? 'عرض سجل التدقيق' : 'Audit Log'}</label>
                  <label><input id="act-settings" type="checkbox" ${currentActs.settings_manage ? 'checked' : ''} /> ${AWADENO.lang === 'ar' ? 'إدارة الإعدادات' : 'Settings'}</label>
@@ -4549,6 +4577,8 @@ ${insights.map((ins) => `${ins.icon} **${ins.title}:** ${ins.detail}`).join('\n'
          delete: $('act-delete').checked,
          approve: $('act-approve').checked,
          sync: $('act-sync').checked,
+         edit_after_post: $('act-edit-post').checked,
+         delete_after_post: $('act-del-post').checked,
          export: $('act-export').checked,
          audit_view: $('act-audit').checked,
          settings_manage: $('act-settings').checked,
@@ -4620,6 +4650,8 @@ ${insights.map((ins) => `${ins.icon} **${ins.title}:** ${ins.detail}`).join('\n'
                  if (u.actions?.shop_manage) acts.push(AWADENO.lang === 'ar' ? 'محلات' : 'Shops');
                  if (u.actions?.mall_manage) acts.push(AWADENO.lang === 'ar' ? 'معارض ومولات' : 'Malls');
                  if (u.actions?.print !== false) acts.push(AWADENO.lang === 'ar' ? 'طباعة' : 'Print');
+                 if (u.actions?.edit_after_post !== false) acts.push(AWADENO.lang === 'ar' ? 'تعديل بعد التسجيل' : 'Edit Post');
+                 if (u.actions?.delete_after_post !== false) acts.push(AWADENO.lang === 'ar' ? 'حذف بعد التسجيل' : 'Delete Post');
                  return `
                    <tr>
                      <td><strong>${escHtml(u.name)}</strong></td>
@@ -6216,6 +6248,109 @@ ${insights.map((ins) => `${ins.icon} **${ins.title}:** ${ins.detail}`).join('\n'
       PRINT SHEET DESIGNER & PERMISSION-GUARDED PRINTING
       ========================================================= */
 
+
+   if (!AWADENO.postSavePrintState) {
+     AWADENO.postSavePrintState = {
+       open: false,
+       tabKey: 'dashboard',
+       tabTitle: '',
+       summaryText: ''
+     };
+   }
+
+   function getTabPrintSheetSpec(tabKey, customSummary = '') {
+     const isAr = AWADENO.lang === 'ar';
+     const mod = MODULES.find((m) => m.id === tabKey);
+     const title = mod ? (isAr ? mod.ar : mod.en) : (isAr ? 'مستند / سجل النظام' : 'System Record');
+     const ps = AWADENO.printSettings || {};
+     const entityName = ps.companyName || AWADENO.logoSettings?.brandName || 'AWADENO ERP';
+     const headerSub = ps.headerNote || (isAr ? `نموذج طباعة تبويب: ${title}` : `Print Sheet — ${title}`);
+     const footerTxt = ps.footerNote || 'AWADENO ERP';
+     const showProgLogo = !ps.removeProgramLogo && AWADENO.logoSettings?.showInPrint !== false;
+     const showCustomLogo = Boolean(ps.showCustomPrintLogo && ps.customPrintLogoSrc);
+
+     return {
+       title,
+       entityName,
+       headerSub,
+       footerTxt,
+       showProgLogo,
+       showCustomLogo,
+       customLogoSrc: ps.customPrintLogoSrc || '',
+       progLogoSrc: AWADENO.logoSettings?.src || DEFAULT_AWADENO_LOGO_SVG,
+       progLogoRadius: getLogoRadiusCss(AWADENO.logoSettings?.shape),
+       showHeader: ps.showHeader !== false,
+       showFooter: ps.showFooter !== false,
+       showDate: ps.showDate !== false,
+       summaryText: customSummary || (isAr ? 'تم حفظ واعتماد البيانات بنجاح في النظام.' : 'Record saved and posted successfully.')
+     };
+   }
+
+   window.openPostSavePrintSheet = function (tabKey = null, summaryText = '') {
+     const activeTab = tabKey || AWADENO.currentTab || 'dashboard';
+     const spec = getTabPrintSheetSpec(activeTab, summaryText);
+     AWADENO.postSavePrintState = { open: true, tabKey: activeTab, ...spec };
+     const root = ensureModalContainer();
+     const isAr = AWADENO.lang === 'ar';
+     const canPrint = hasActionPermission('print');
+
+     root.innerHTML = `
+       <div style="position:fixed;inset:0;background:rgba(0,0,0,0.7);display:flex;align-items:center;justify-content:center;z-index:9999;padding:14px;">
+         <div class="aw-card" style="width:100%;max-width:560px;max-height:92vh;overflow-y:auto;padding:20px;">
+           <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:14px;padding-bottom:10px;border-bottom:1px solid var(--border);">
+             <div>
+               <h3 style="margin:0;">🖨️ ${isAr ? 'معاينة شكل ورقة الطباعة بعد الحفظ' : 'Post-Save Print Sheet Preview'}</h3>
+               <div style="font-size:0.78rem;opacity:0.78;">${isAr ? 'التبويب:' : 'Tab:'} <strong>${escHtml(spec.title)}</strong></div>
+             </div>
+             <div style="display:flex;gap:8px;flex-wrap:wrap;">
+               ${canPrint ? `<button type="button" class="aw-btn aw-btn-primary" onclick="triggerSystemPrint()">🖨️ ${isAr ? 'طباعة' : 'Print'}</button>` : ''}
+               <button type="button" class="aw-btn aw-btn-danger" onclick="AWADENO.postSavePrintState.open=false; closeAwadenoModal();">✕ ${isAr ? 'إغلاق' : 'Close'}</button>
+             </div>
+           </div>
+
+           <div style="background:#ffffff;color:#0f172a;border:1px solid #cbd5e1;border-radius:10px;padding:16px;">
+             ${spec.showHeader ? `
+               <div style="display:flex;justify-content:space-between;align-items:center;border-bottom:2px solid #0f172a;padding-bottom:8px;margin-bottom:12px;">
+                 <div style="display:flex;align-items:center;gap:10px;">
+                   ${spec.showProgLogo ? `<img src="${escHtml(spec.progLogoSrc)}" alt="Program Logo" style="width:40px;height:40px;object-fit:contain;border-radius:${spec.progLogoRadius};" />` : ''}
+                   ${spec.showCustomLogo ? `<img src="${escHtml(spec.customLogoSrc)}" alt="Company Logo" style="width:44px;height:44px;object-fit:contain;border-radius:8px;" />` : ''}
+                   <div>
+                     <div style="font-weight:800;font-size:1.02rem;">${escHtml(spec.entityName)}</div>
+                     <div style="font-size:0.76rem;color:#475569;">${escHtml(spec.headerSub)}</div>
+                   </div>
+                 </div>
+                 <div style="text-align:end;font-size:0.78rem;">
+                   <div><strong>${escHtml(spec.title)}</strong></div>
+                   ${spec.showDate ? `<div>${new Date().toLocaleDateString(isAr ? 'ar-EG' : 'en-US')}</div>` : ''}
+                 </div>
+               </div>
+             ` : ''}
+
+             <div style="font-size:0.88rem;line-height:1.65;padding:8px 0;">
+               ${escHtml(spec.summaryText)}
+             </div>
+
+             ${spec.showFooter ? `
+               <div style="display:flex;justify-content:space-between;align-items:center;border-top:1px solid #cbd5e1;padding-top:8px;margin-top:14px;font-size:0.75rem;color:#475569;">
+                 <span>${escHtml(spec.footerTxt)}</span>
+                 <span>${escHtml(AWADENO.user?.name || AWADENO.user?.email || '')}</span>
+               </div>
+             ` : ''}
+           </div>
+         </div>
+       </div>
+     `;
+   };
+
+   window.triggerPostSavePrintSheetIfEnabled = function (summaryText = '') {
+     const tabKey = AWADENO.regPage?.returnTab || AWADENO.currentTab || 'dashboard';
+     setTimeout(() => {
+       try {
+         window.openPostSavePrintSheet(tabKey, summaryText);
+       } catch (_) {}
+     }, 60);
+   };
+
    if (!AWADENO.printSettings) {
      AWADENO.printSettings = {
        companyName: 'AWADENO ERP',
@@ -6850,3 +6985,4 @@ ${insights.map((ins) => `${ins.icon} **${ins.title}:** ${ins.detail}`).join('\n'
    export { AWADENO, renderApp, computeAccountStatement, computeStatementOfCashFlows, computeIncomeStatement, computeBalanceSheet };
    
  analyzed in code
+analyzed in code
