@@ -1,5 +1,7 @@
 
 app
+
+app
 // =========================================================
 // AWADENO ERP - COMPLETE INTEGRATED MODULE BUNDLE (v14 - LINKED CODING + COST CENTERS + TYPE-AHEAD + INVOICE+JE PRINT)
 // =========================================================
@@ -1213,17 +1215,25 @@ app
      const code = String(whData.code || '').trim();
      const name = String(whData.name || '').trim();
      const location = String(whData.location || '').trim() || 'الفرع الرئيسي';
+     const glAccountCode = String(whData.glAccountCode || '').trim();
+     const departmentId = String(whData.departmentId || '').trim();
+     const costCenterId = String(whData.costCenterId || '').trim();
      if (!code || !name) return alert('يرجى إدخال كود واسم المخزن.');
-   
+
+     let savedWh;
      if (whData.id) {
        const idx = AWADENO.warehouses.findIndex((w) => w.id === whData.id);
-       if (idx >= 0) AWADENO.warehouses[idx] = { ...AWADENO.warehouses[idx], code, name, location };
-     } else {
-       AWADENO.warehouses.push({ id: uid('WH'), code, name, location });
+       if (idx >= 0) {
+         AWADENO.warehouses[idx] = { ...AWADENO.warehouses[idx], code, name, location, glAccountCode, departmentId, costCenterId };
+         savedWh = AWADENO.warehouses[idx];
+       }
+     }
+     if (!savedWh) {
+       savedWh = { id: uid('WH'), code, name, location, glAccountCode, departmentId, costCenterId };
+       AWADENO.warehouses.push(savedWh);
      }
      persistAllData();
      renderApp();
-     triggerPostSavePrintSheetIfEnabled(AWADENO.lang === 'ar' ? `تم حفظ وترحيل السند رقم (${voucherRecord.voucherNo}) بقيمة ${fmtNum(voucherRecord.amount)} EGP.` : `Voucher ${voucherRecord.voucherNo} saved.`);
      return true;
    };
    
@@ -1570,10 +1580,16 @@ app
        ? AWADENO.transactions[existingIdx].docNo
        : `${type.slice(0, 3)}-${String(AWADENO.transactions.length + 1).padStart(5, '0')}`;
    
+     const linkedPartner = txData.entityId ? AWADENO.entities.find((e) => e.id === txData.entityId) : null;
+     const linkedWhObj = AWADENO.warehouses.find((w) => w.id === (txData.warehouseId || AWADENO.warehouses[0]?.id || 'WH-01'));
+     const linkedDeptId = txData.departmentId || linkedPartner?.departmentId || linkedWhObj?.departmentId || '';
+     const linkedCcId = txData.costCenterId || linkedPartner?.costCenterId || linkedWhObj?.costCenterId || '';
+
      const record = {
        id, docNo, type, domain: meta.domain, date,
        warehouseId: txData.warehouseId || AWADENO.warehouses[0]?.id || 'WH-01',
        itemId: txData.itemId, entityId: txData.entityId || '',
+       departmentId: linkedDeptId, costCenterId: linkedCcId,
        qty, unitPrice, discount, vatRate, whtRate, subtotal, vatAmount, whtAmount, grandTotal,
        notes: txData.notes || ''
      };
@@ -1587,7 +1603,7 @@ app
    
      if (type === 'SALE') {
        const lines = [
-         { accountCode: '1103', debit: grandTotal, credit: 0, memo: `فاتورة مبيعات ${docNo}` },
+         { accountCode: (linkedPartner?.glAccountCode || '1103'), debit: grandTotal, credit: 0, memo: `فاتورة مبيعات ${docNo} - ${linkedPartner?.name || ''}` },
          { accountCode: '4101', debit: 0, credit: subtotal, memo: `إيراد مبيعات ${docNo}` }
        ];
        if (discount > 0) lines.push({ accountCode: '5102', debit: discount, credit: 0, memo: `خصم مسموح به ${docNo}` });
@@ -1612,7 +1628,7 @@ app
      } else if (type === 'PURCHASE') {
        const lines = [
          { accountCode: '1104', debit: netBeforeTax, credit: 0, memo: `مشتريات مخزنية ${docNo}` },
-         { accountCode: '2101', debit: 0, credit: grandTotal, memo: `استحقاق مورد ${docNo}` }
+         { accountCode: (linkedPartner?.glAccountCode || '2101'), debit: 0, credit: grandTotal, memo: `استحقاق مورد ${docNo} - ${linkedPartner?.name || ''}` }
        ];
        if (vatAmount > 0) lines.push({ accountCode: '1105', debit: vatAmount, credit: 0, memo: `ض.ق.م مدخلات ${docNo}` });
        if (whtAmount > 0) lines.push({ accountCode: '2103', debit: 0, credit: whtAmount, memo: `ضريبة خصم موردين ${docNo}` });
@@ -3840,16 +3856,27 @@ ${insights.map((ins) => `${ins.icon} **${ins.title}:** ${ins.detail}`).join('\n'
    };
    
    window.openWarehouseModal = function (editId = null) {
+     const isAr = AWADENO.lang === 'ar';
      const existing = editId ? AWADENO.warehouses.find((w) => w.id === editId) : null;
      const root = ensureModalContainer();
      root.innerHTML = `
        <div style="position:fixed;inset:0;background:rgba(0,0,0,0.65);display:flex;align-items:center;justify-content:center;z-index:9999;padding:14px;">
-         <div class="aw-card" style="width:100%;max-width:430px;padding:18px;">
-           <h3 style="margin:0 0 12px 0;">🏢 ${existing ? (AWADENO.lang === 'ar' ? 'تعديل مخزن' : 'Edit Warehouse') : (AWADENO.lang === 'ar' ? 'تكويد مخزن جديد' : 'New Warehouse')}</h3>
+         <div class="aw-card" style="width:100%;max-width:480px;max-height:90vh;overflow-y:auto;padding:18px;">
+           <h3 style="margin:0 0 12px 0;">🏢 ${existing ? (isAr ? 'تعديل مخزن وربطه' : 'Edit Warehouse & Links') : (isAr ? 'تكويد مخزن جديد وربطه' : 'New Warehouse & Links')}</h3>
            <div style="display:grid;gap:10px;">
-             <input id="wh-code" class="aw-input" value="${existing ? escHtml(existing.code) : ''}" placeholder="${AWADENO.lang === 'ar' ? 'كود المخزن (مثال: WH-02)' : 'Code'}" />
-             <input id="wh-name" class="aw-input" value="${existing ? escHtml(existing.name) : ''}" placeholder="${AWADENO.lang === 'ar' ? 'اسم المخزن' : 'Name'}" />
-             <input id="wh-loc" class="aw-input" value="${existing ? escHtml(existing.location || '') : ''}" placeholder="${AWADENO.lang === 'ar' ? 'الموقع / الفرع' : 'Location'}" />
+             <input id="wh-code" class="aw-input" value="${existing ? escHtml(existing.code) : ''}" placeholder="${isAr ? 'كود المخزن (مثال: WH-02)' : 'Code'}" />
+             <input id="wh-name" class="aw-input" value="${existing ? escHtml(existing.name) : ''}" placeholder="${isAr ? 'اسم المخزن' : 'Name'}" />
+             <input id="wh-loc" class="aw-input" value="${existing ? escHtml(existing.location || '') : ''}" placeholder="${isAr ? 'الموقع / الفرع' : 'Location'}" />
+             ${renderAccountSearchInput('wh-gl', existing?.glAccountCode || '', isAr ? 'ربط بحساب في دليل الحسابات (اختياري):' : 'Link to GL Account (Optional):')}
+             <select id="wh-dept" class="aw-input">
+               <option value="">${isAr ? '— ربط بقسم إداري/تشغيلي (اختياري) —' : '— Link to Department (Optional) —'}</option>
+               ${(AWADENO.departments || []).map((d) => `<option value="${d.id}" ${existing?.departmentId === d.id ? 'selected' : ''}>${escHtml(d.code)} — ${escHtml(d.name)}</option>`).join('')}
+             </select>
+             <select id="wh-cc" class="aw-input">
+               <option value="">${isAr ? '— ربط بمركز تكلفة (اختياري) —' : '— Link to Cost Center (Optional) —'}</option>
+               ${(AWADENO.costCenters || []).map((c) => `<option value="${c.id}" ${existing?.costCenterId === c.id ? 'selected' : ''}>${escHtml(c.code)} — ${escHtml(c.name)}</option>`).join('')}
+             </select>
+             <label style="font-size:0.82rem;"><input id="wh-auto-gl" type="checkbox" ${!existing?.glAccountCode ? 'checked' : ''} /> ${isAr ? 'إنشاء وربط حساب فرعي تلقائيًا في دليل الحسابات إذا لم يتم اختيار حساب' : 'Auto-create & link a COA account if none chosen'}</label>
            </div>
            <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:14px;">
              <button type="button" class="aw-btn aw-btn-outline" onclick="closeAwadenoModal()">${t('cancelBtn')}</button>
@@ -3861,11 +3888,27 @@ ${insights.map((ins) => `${ins.icon} **${ins.title}:** ${ins.detail}`).join('\n'
    };
    
    window.submitWarehouseModal = function (editId) {
+     const whName = String($('wh-name').value || '').trim();
+     const whCode = String($('wh-code').value || '').trim();
+     let glCode = extractAccountCodeFromInput($('wh-gl')?.value || '');
+     if (!glCode && $('wh-auto-gl')?.checked && whCode && whName) {
+       glCode = ensureLinkedGlAccount({
+         parentCode: '1104',
+         preferredCode: `1104-${whCode}`,
+         nameAr: `مخزون ${whName}`,
+         nameEn: `Inventory - ${whName}`,
+         category: 'ASSET',
+         normalBalance: 'DEBIT'
+       });
+     }
      const ok = window.saveWarehouseRecord({
        id: editId || null,
-       code: $('wh-code').value,
-       name: $('wh-name').value,
-       location: $('wh-loc').value
+       code: whCode,
+       name: whName,
+       location: $('wh-loc').value,
+       glAccountCode: glCode,
+       departmentId: $('wh-dept')?.value || '',
+       costCenterId: $('wh-cc')?.value || ''
      });
      if (ok) closeAwadenoModal();
    };
@@ -4097,18 +4140,33 @@ ${insights.map((ins) => `${ins.icon} **${ins.title}:** ${ins.detail}`).join('\n'
    };
 
    window.openAddPartnerModal = function () {
+     const isAr = AWADENO.lang === 'ar';
      const root = ensureModalContainer();
      root.innerHTML = `
        <div style="position:fixed;inset:0;background:rgba(0,0,0,0.65);display:flex;align-items:center;justify-content:center;z-index:9999;padding:14px;">
-         <div class="aw-card" style="width:100%;max-width:420px;padding:18px;">
-           <h3 style="margin:0 0 12px 0;">🤝 ${AWADENO.lang === 'ar' ? 'تكويد جهة' : 'Add Partner'}</h3>
+         <div class="aw-card" style="width:100%;max-width:480px;max-height:90vh;overflow-y:auto;padding:18px;">
+           <h3 style="margin:0 0 12px 0;">🤝 ${isAr ? 'تكويد عميل / مورد وربطه المرن' : 'Add Partner & Flexible Links'}</h3>
            <div style="display:grid;gap:10px;">
-             <input id="prt-code" class="aw-input" placeholder="${AWADENO.lang === 'ar' ? 'الكود' : 'Code'}" />
-             <input id="prt-name" class="aw-input" placeholder="${AWADENO.lang === 'ar' ? 'الاسم' : 'Name'}" />
-             <select id="prt-type" class="aw-input">
-               <option value="CUSTOMER">CUSTOMER</option>
-               <option value="SUPPLIER">SUPPLIER</option>
+             <input id="prt-code" class="aw-input" placeholder="${isAr ? 'الكود (مثال: CUST-01 أو SUP-01)' : 'Code'}" />
+             <input id="prt-name" class="aw-input" placeholder="${isAr ? 'الاسم (مثال: شركة النور للمقاولات)' : 'Name'}" />
+             <select id="prt-type" class="aw-input" onchange="const isC=this.value==='CUSTOMER'; const g=$('prt-gl'); if(g && !g.value){g.value=isC?'1103':'2101';}">
+               <option value="CUSTOMER">${isAr ? 'عميل (CUSTOMER)' : 'CUSTOMER'}</option>
+               <option value="SUPPLIER">${isAr ? 'مورد (SUPPLIER)' : 'SUPPLIER'}</option>
              </select>
+             ${renderAccountSearchInput('prt-gl', '1103', isAr ? 'ربط بحساب في دليل الحسابات (اختياري):' : 'Link to GL Account (Optional):')}
+             <select id="prt-wh" class="aw-input">
+               <option value="">${isAr ? '— ربط بمخزن (اختياري) —' : '— Link Warehouse (Optional) —'}</option>
+               ${AWADENO.warehouses.map((w) => `<option value="${w.id}">${escHtml(w.code)} — ${escHtml(w.name)}</option>`).join('')}
+             </select>
+             <select id="prt-dept" class="aw-input">
+               <option value="">${isAr ? '— ربط بقسم (اختياري) —' : '— Link Department (Optional) —'}</option>
+               ${(AWADENO.departments || []).map((d) => `<option value="${d.id}">${escHtml(d.code)} — ${escHtml(d.name)}</option>`).join('')}
+             </select>
+             <select id="prt-cc" class="aw-input">
+               <option value="">${isAr ? '— ربط بمركز تكلفة (اختياري) —' : '— Link Cost Center (Optional) —'}</option>
+               ${(AWADENO.costCenters || []).map((c) => `<option value="${c.id}">${escHtml(c.code)} — ${escHtml(c.name)}</option>`).join('')}
+             </select>
+             <label style="font-size:0.82rem;"><input id="prt-auto-gl" type="checkbox" checked /> ${isAr ? 'إنشاء وربط حساب فرعي باسم الجهة تلقائيًا في دليل الحسابات (تحت 1103 للعميل أو 2101 للمورد)' : 'Auto-create & link a sub-account under 1103 (Customer) or 2101 (Supplier)'}</label>
            </div>
            <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:14px;">
              <button type="button" class="aw-btn aw-btn-outline" onclick="closeAwadenoModal()">${t('cancelBtn')}</button>
@@ -4120,25 +4178,63 @@ ${insights.map((ins) => `${ins.icon} **${ins.title}:** ${ins.detail}`).join('\n'
    };
    
    window.submitAddPartnerModal = function () {
-     const code = $('prt-code').value.trim();
-     const name = $('prt-name').value.trim();
+     const code = String($('prt-code').value || '').trim();
+     const name = String($('prt-name').value || '').trim();
+     const type = String($('prt-type').value || 'CUSTOMER');
      if (!code || !name) return;
-     AWADENO.entities.push({ id: uid('ENT'), code, name, type: $('prt-type').value });
+
+     let glAccountCode = extractAccountCodeFromInput($('prt-gl')?.value || '');
+     if ($('prt-auto-gl')?.checked) {
+       const isCust = type === 'CUSTOMER';
+       glAccountCode = ensureLinkedGlAccount({
+         parentCode: isCust ? '1103' : '2101',
+         preferredCode: `${isCust ? '1103' : '2101'}-${code}`,
+         nameAr: name,
+         nameEn: name,
+         category: isCust ? 'ASSET' : 'LIABILITY',
+         normalBalance: isCust ? 'DEBIT' : 'CREDIT'
+       });
+     }
+
+     AWADENO.entities.push({
+       id: uid('ENT'),
+       code,
+       name,
+       type,
+       glAccountCode: glAccountCode || (type === 'CUSTOMER' ? '1103' : '2101'),
+       warehouseId: $('prt-wh')?.value || '',
+       departmentId: $('prt-dept')?.value || '',
+       costCenterId: $('prt-cc')?.value || ''
+     });
      persistAllData();
      closeAwadenoModal();
      renderApp();
    };
    
    window.openAddItemModal = function () {
+     const isAr = AWADENO.lang === 'ar';
      const root = ensureModalContainer();
      root.innerHTML = `
        <div style="position:fixed;inset:0;background:rgba(0,0,0,0.65);display:flex;align-items:center;justify-content:center;z-index:9999;padding:14px;">
-         <div class="aw-card" style="width:100%;max-width:420px;padding:18px;">
-           <h3 style="margin:0 0 12px 0;">🏷️ ${AWADENO.lang === 'ar' ? 'تكويد صنف' : 'Add Item'}</h3>
+         <div class="aw-card" style="width:100%;max-width:480px;max-height:90vh;overflow-y:auto;padding:18px;">
+           <h3 style="margin:0 0 12px 0;">🏷️ ${isAr ? 'تكويد صنف وربطه المرن' : 'Add Item & Flexible Links'}</h3>
            <div style="display:grid;gap:10px;">
-             <input id="itm-code" class="aw-input" placeholder="${AWADENO.lang === 'ar' ? 'كود الصنف' : 'Code'}" />
-             <input id="itm-name" class="aw-input" placeholder="${AWADENO.lang === 'ar' ? 'اسم الصنف' : 'Name'}" />
-             <input id="itm-unit" class="aw-input" value="قطعة" placeholder="${AWADENO.lang === 'ar' ? 'الوحدة' : 'Unit'}" />
+             <input id="itm-code" class="aw-input" placeholder="${isAr ? 'كود الصنف' : 'Code'}" />
+             <input id="itm-name" class="aw-input" placeholder="${isAr ? 'اسم الصنف' : 'Name'}" />
+             <input id="itm-unit" class="aw-input" value="قطعة" placeholder="${isAr ? 'الوحدة' : 'Unit'}" />
+             <select id="itm-wh" class="aw-input">
+               <option value="">${isAr ? '— ربط بمخزن افتراضي (اختياري) —' : '— Link Warehouse (Optional) —'}</option>
+               ${AWADENO.warehouses.map((w) => `<option value="${w.id}">${escHtml(w.code)} — ${escHtml(w.name)}</option>`).join('')}
+             </select>
+             <select id="itm-dept" class="aw-input">
+               <option value="">${isAr ? '— ربط بقسم (اختياري) —' : '— Link Department (Optional) —'}</option>
+               ${(AWADENO.departments || []).map((d) => `<option value="${d.id}">${escHtml(d.code)} — ${escHtml(d.name)}</option>`).join('')}
+             </select>
+             <select id="itm-cc" class="aw-input">
+               <option value="">${isAr ? '— ربط بمركز تكلفة (اختياري) —' : '— Link Cost Center (Optional) —'}</option>
+               ${(AWADENO.costCenters || []).map((c) => `<option value="${c.id}">${escHtml(c.code)} — ${escHtml(c.name)}</option>`).join('')}
+             </select>
+             ${renderAccountSearchInput('itm-gl', '1104', isAr ? 'حساب المخزون المرتبط:' : 'Linked Inventory GL:')}
            </div>
            <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:14px;">
              <button type="button" class="aw-btn aw-btn-outline" onclick="closeAwadenoModal()">${t('cancelBtn')}</button>
@@ -4150,10 +4246,19 @@ ${insights.map((ins) => `${ins.icon} **${ins.title}:** ${ins.detail}`).join('\n'
    };
    
    window.submitAddItemModal = function () {
-     const code = $('itm-code').value.trim();
-     const name = $('itm-name').value.trim();
+     const code = String($('itm-code').value || '').trim();
+     const name = String($('itm-name').value || '').trim();
      if (!code || !name) return;
-     AWADENO.items.push({ id: uid('ITM'), code, name, unit: $('itm-unit').value.trim() || 'قطعة' });
+     AWADENO.items.push({
+       id: uid('ITM'),
+       code,
+       name,
+       unit: String($('itm-unit').value || '').trim() || 'قطعة',
+       warehouseId: $('itm-wh')?.value || '',
+       departmentId: $('itm-dept')?.value || '',
+       costCenterId: $('itm-cc')?.value || '',
+       glAccountCode: extractAccountCodeFromInput($('itm-gl')?.value || '1104') || '1104'
+     });
      persistAllData();
      closeAwadenoModal();
      renderApp();
@@ -7180,6 +7285,32 @@ ${insights.map((ins) => `${ins.icon} **${ins.title}:** ${ins.detail}`).join('\n'
      };
    }
 
+   function ensureLinkedGlAccount({ parentCode = '', preferredCode = '', nameAr = '', nameEn = '', category = 'ASSET', normalBalance = 'DEBIT' }) {
+     const cleanNameAr = String(nameAr || '').trim();
+     if (!cleanNameAr) return '';
+     const existingByName = AWADENO.accounts.find((a) => String(a.name_ar || '').trim().toLowerCase() === cleanNameAr.toLowerCase());
+     if (existingByName) return String(existingByName.code);
+
+     let targetCode = String(preferredCode || '').trim() || suggestNextChildCode(parentCode);
+     while (AWADENO.accounts.some((a) => String(a.code).toLowerCase() === targetCode.toLowerCase())) {
+       targetCode = suggestNextChildCode(parentCode);
+     }
+     const parentAcc = parentCode ? AWADENO.accounts.find((a) => String(a.code) === String(parentCode)) : null;
+     AWADENO.accounts.push({
+       code: targetCode,
+       name_ar: cleanNameAr,
+       name_en: String(nameEn || cleanNameAr).trim(),
+       category: parentAcc ? parentAcc.category : category,
+       sub_category: parentAcc ? parentAcc.sub_category : 'CURRENT_ASSET',
+       cash_flow_type: 'OPERATING',
+       normal_balance: parentAcc ? parentAcc.normal_balance : normalBalance,
+       opening_balance: 0,
+       is_cash_bank: false,
+       parentCode: String(parentCode || '')
+     });
+     return targetCode;
+   }
+
    function getCostCenterName(ccId) {
      if (!ccId || ccId === 'ALL') return AWADENO.lang === 'ar' ? 'الكل' : 'All';
      const cc = (AWADENO.costCenters || []).find((c) => c.id === ccId || c.code === ccId);
@@ -7994,4 +8125,4 @@ ${insights.map((ins) => `${ins.icon} **${ins.title}:** ${ins.detail}`).join('\n'
    export { AWADENO, renderApp, computeAccountStatement, computeStatementOfCashFlows, computeIncomeStatement, computeBalanceSheet };
    
  analyzed in code
-analyzed in code
+Analyzing
