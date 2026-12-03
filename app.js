@@ -1,6 +1,7 @@
 
 
 
+
 app
 // =========================================================
 // AWADENO ERP - COMPLETE INTEGRATED MODULE BUNDLE (v14 - LINKED CODING + COST CENTERS + TYPE-AHEAD + INVOICE+JE PRINT)
@@ -116,8 +117,8 @@ app
      itemCardFilters: {
        itemId: '',
        warehouseId: 'ALL',
-       fromDate: new Date(new Date().getFullYear(), 0, 1).toISOString().slice(0, 10),
-       toDate: new Date().toISOString().slice(0, 10)
+       fromDate: '',
+       toDate: ''
      },
      stagnantFilters: {
        days: 60,
@@ -269,8 +270,12 @@ app
    }
    
    function getAccountName(code) {
-     const acc = AWADENO.accounts.find((a) => String(a.code) === String(code));
-     if (!acc) return code || '-';
+     const raw = String(code || '');
+     if (raw.startsWith('UNCONFIGURED::')) return `⚠️ ${raw.replace('UNCONFIGURED::', '')} (غير مكود)`;
+     if (raw.startsWith('WH_UNCONFIGURED::')) return `⚠️ مخزن: ${raw.replace('WH_UNCONFIGURED::', '')} (غير مكود)`;
+     if (raw.startsWith('ENT_UNCONFIGURED::')) return `⚠️ جهة: ${raw.replace('ENT_UNCONFIGURED::', '')} (غير مكود)`;
+     const acc = AWADENO.accounts.find((a) => String(a.code) === raw);
+     if (!acc) return raw || '-';
      return `${acc.code} - ${AWADENO.lang === 'ar' ? acc.name_ar : acc.name_en}`;
    }
    
@@ -1246,9 +1251,138 @@ app
      renderApp();
    };
    
+
+
+   function normalizeAccountMatchText(str) {
+     return String(str || '')
+       .replace(/[أإآا]/g, 'ا')
+       .replace(/ة/g, 'ه')
+       .replace(/ى/g, 'ي')
+       .replace(/[()\-—–_/\|.,،:؛"'`]/g, ' ')
+       .replace(/\s+/g, ' ')
+       .trim()
+       .toLowerCase();
+   }
+
+   function resolveAccountByRole(roleKey, explicitCode = '') {
+     const exp = String(explicitCode || '').trim();
+     const accounts = AWADENO.accounts || [];
+     if (exp && accounts.some((a) => String(a.code) === exp)) return exp;
+
+     const roleSpecs = {
+       SALES_REV: {
+         fallbackCode: '4101',
+         labelAr: 'إيراد المبيعات',
+         keywords: ['ايراد المبيعات', 'ايرادات المبيعات', 'المبيعات', 'مبيعات', 'sales revenue', 'sales']
+       },
+       SALES_RETURN: {
+         fallbackCode: '4102',
+         labelAr: 'مردودات المبيعات',
+         keywords: ['مردودات المبيعات', 'مردود مبيعات', 'مرتجع مبيعات', 'sales return']
+       },
+       COGS: {
+         fallbackCode: '5101',
+         labelAr: 'تكلفة البضاعة المباعة (تكلفة المبيعات)',
+         keywords: ['تكلفه البضاعه المباعه', 'تكلفه المبيعات', 'تكلفه بضاعه', 'cost of goods', 'cogs']
+       },
+       SALES_DISC: {
+         fallbackCode: '5102',
+         labelAr: 'الخصم المسموح به',
+         keywords: ['الخصم المسموح به', 'خصم مسموح', 'خصم مبيعات', 'discount allowed']
+       },
+       VAT_OUT: {
+         fallbackCode: '2102',
+         labelAr: 'ضريبة القيمة المضافة مخرجات',
+         keywords: ['ضريبه القيمه المضافه مخرجات', 'ضريبه مخرجات', 'قيمه مضافه مخرجات', 'ضريبه القيمه المضافه', 'vat output', 'vat payable']
+       },
+       VAT_IN: {
+         fallbackCode: '1105',
+         labelAr: 'ضريبة القيمة المضافة مدخلات',
+         keywords: ['ضريبه القيمه المضافه مدخلات', 'ضريبه مدخلات', 'قيمه مضافه مدخلات', 'ضريبه القيمه المضافه', 'vat input']
+       },
+       WHT: {
+         fallbackCode: '2103',
+         labelAr: 'ضريبة الخصم والتحصيل (منبع)',
+         keywords: ['خصم وتحصيل', 'ضريبه منبع', 'منبع', 'خصم ضريبه', 'مصلحه الضرائب', 'ضرائب خصم', 'withholding', 'wht']
+       },
+       STOCK_IN_CONTRA: {
+         fallbackCode: '4104',
+         labelAr: 'تسويات / إضافات مخزنية',
+         keywords: ['تسويات مخزنيه', 'اضافات مخزنيه', 'ايرادات اخري', 'تسويه مخزون', 'inventory adjustment']
+       },
+       STOCK_OUT_CONTRA: {
+         fallbackCode: '5103',
+         labelAr: 'مصروفات تشغيلية / منصرف مخزني',
+         keywords: ['منصرف مخزني', 'مصروفات تشغيليه', 'مصروفات عموميه', 'مصروفات اداريه', 'operating expense']
+       },
+       CUSTOMERS: {
+         fallbackCode: '1103',
+         labelAr: 'العملاء والمدينون',
+         keywords: ['العملاء', 'عملاء', 'مدينون', 'customers', 'receivable']
+       },
+       SUPPLIERS: {
+         fallbackCode: '2101',
+         labelAr: 'الموردون والدائنون',
+         keywords: ['الموردون', 'الموردين', 'موردين', 'موردون', 'دائنون', 'suppliers', 'payable']
+       },
+       INVENTORY: {
+         fallbackCode: '1104',
+         labelAr: 'المخزون السلعي / المخازن',
+         keywords: ['المخزون', 'المخازن', 'مخازن', 'مخزون', 'inventory']
+       }
+     };
+
+     const spec = roleSpecs[roleKey];
+     if (!spec) return exp;
+
+     const reversed = [...accounts].reverse();
+     const normKeywords = spec.keywords.map((k) => normalizeAccountMatchText(k)).filter(Boolean);
+
+     for (const kw of normKeywords) {
+       const exactMatch = reversed.find((a) => normalizeAccountMatchText(a.name_ar) === kw || normalizeAccountMatchText(a.name_en) === kw);
+       if (exactMatch) return String(exactMatch.code);
+     }
+     for (const kw of normKeywords) {
+       const containsMatch = reversed.find((a) => {
+         const arN = normalizeAccountMatchText(a.name_ar);
+         const enN = normalizeAccountMatchText(a.name_en);
+         return arN.includes(kw) || enN.includes(kw);
+       });
+       if (containsMatch) return String(containsMatch.code);
+     }
+
+     if (accounts.some((a) => String(a.code) === spec.fallbackCode)) {
+       return spec.fallbackCode;
+     }
+
+     return `UNCONFIGURED::${spec.labelAr}`;
+   }
+
+   function formatMissingAccountNames(items) {
+     return [...new Set((items || []).map((item) => {
+       const s = String(item || '').trim();
+       if (s.startsWith('UNCONFIGURED::')) {
+         return s.replace('UNCONFIGURED::', '');
+       }
+       if (s.startsWith('WH_UNCONFIGURED::')) {
+         return `حساب مخزن: ${s.replace('WH_UNCONFIGURED::', '')}`;
+       }
+       if (s.startsWith('ENT_UNCONFIGURED::')) {
+         return `حساب الجهة: ${s.replace('ENT_UNCONFIGURED::', '')}`;
+       }
+       const acc = (AWADENO.accounts || []).find((a) => String(a.code) === s);
+       if (acc) return `${AWADENO.lang === 'ar' ? acc.name_ar : acc.name_en}`;
+       return s;
+     }).filter(Boolean))];
+   }
+
    function getUncodedAccounts(codes) {
      const existingCodes = new Set(AWADENO.accounts.map((a) => String(a.code).trim()));
-     return [...new Set((codes || []).map((c) => String(c || '').trim()).filter((c) => c && !existingCodes.has(c)))];
+     return [...new Set((codes || []).map((c) => String(c || '').trim()).filter((c) => {
+       if (!c) return false;
+       if (c.startsWith('UNCONFIGURED::') || c.startsWith('WH_UNCONFIGURED::') || c.startsWith('ENT_UNCONFIGURED::')) return true;
+       return !existingCodes.has(c);
+     }))];
    }
 
    window.saveCashVoucher = function (voucherData) {
@@ -1282,7 +1416,7 @@ app
      }
      const missingVchAccs = getUncodedAccounts([treasuryAccount, ...cleanVchLines.map((l) => l.contraAccount)]);
      if (missingVchAccs.length) {
-       alert(`⛔ تم إيقاف تسجيل السند: توجد حسابات غير مكودة في دليل الحسابات وتحتاج إلى تكويد أولًا:\n• ${missingVchAccs.join('\n• ')}`);
+       alert(`⛔ تم إيقاف تسجيل السند: الحسابات التالية غير مكودة في دليل الحسابات ويجب تكويدها أولًا بأي كود تختاره:\n• ${formatMissingAccountNames(missingVchAccs).join('\n• ')}`);
        return false;
      }
 
@@ -1347,7 +1481,21 @@ app
      const itemSummary = {};
      const warehouseItemSummary = {};
      AWADENO.items.forEach((it) => {
-       itemSummary[it.id] = { item: it, qty: 0, totalCost: 0, avgCost: Number(it.initialCost || 0), lastDate: null, lastOutDate: null };
+       const initQ = Math.max(0, Number(it.openingQty || 0));
+       const initC = Math.max(0, Number(it.initialCost || 0));
+       itemSummary[it.id] = {
+         item: it,
+         qty: initQ,
+         totalCost: Number((initQ * initC).toFixed(VALUATION_POLICY.valueDecimals)),
+         avgCost: initC,
+         lastDate: null,
+         lastOutDate: null
+       };
+       if (initQ > 0) {
+         const defWhId = it.warehouseId || AWADENO.warehouses[0]?.id || 'WH-01';
+         const whKey = `${defWhId}::${it.id}`;
+         warehouseItemSummary[whKey] = { warehouseId: defWhId, itemId: it.id, item: it, qty: initQ, lastDate: null };
+       }
      });
 
      const sortedTx = [...AWADENO.transactions].sort((a, b) => a.date.localeCompare(b.date));
@@ -1394,8 +1542,8 @@ app
 
    function getPartnerName(entId) {
      if (!entId) return '-';
-     const ent = AWADENO.entities.find((e) => e.id === entId);
-     return ent ? ent.name : entId;
+     const lbl = getGeneralEntityLabel(entId);
+     return lbl || entId;
    }
 
    function computeItemMovementCard({ itemId, warehouseId = 'ALL', fromDate = '', toDate = '' }) {
@@ -1403,16 +1551,37 @@ app
      if (!item) return null;
 
      const { itemSummary } = computeStockSnapshot();
-     const avgCost = itemSummary[item.id]?.avgCost || 0;
+     const avgCost = itemSummary[item.id]?.avgCost || Number(item.initialCost || 0);
+
+     const itemDefWh = item.warehouseId || AWADENO.warehouses[0]?.id || 'WH-01';
+     const matchesItemOpeningWh = (warehouseId === 'ALL' || warehouseId === itemDefWh);
+     const codedOpeningQty = matchesItemOpeningWh ? Math.max(0, Number(item.openingQty || 0)) : 0;
 
      const txs = AWADENO.transactions
        .filter((tx) => tx.itemId === itemId && (warehouseId === 'ALL' || tx.warehouseId === warehouseId))
        .sort((a, b) => a.date.localeCompare(b.date));
 
-     let openingQty = 0;
+     let openingQty = codedOpeningQty;
      let totalIn = 0;
      let totalOut = 0;
      const movements = [];
+
+     if (!fromDate && codedOpeningQty > 0) {
+       openingQty = 0;
+       totalIn += codedOpeningQty;
+       movements.push({
+         id: `${item.id}-OPEN`,
+         date: item.createdAt || '—',
+         docNo: 'OPEN',
+         docLabel: AWADENO.lang === 'ar' ? 'رصيد افتتاحي (تكويد الصنف)' : 'Opening Balance (Item Master)',
+         warehouseName: getWarehouseName(itemDefWh),
+         partnerName: AWADENO.lang === 'ar' ? 'رصيد أول المدة' : 'Opening Stock',
+         notes: '',
+         qtyIn: codedOpeningQty,
+         qtyOut: 0,
+         delta: codedOpeningQty
+       });
+     }
 
      txs.forEach((tx) => {
        const meta = getDocMeta(tx.type);
@@ -1447,7 +1616,7 @@ app
        };
      });
 
-     return { item, avgCost, openingQty, totalIn, totalOut, closingQty: runningQty, closingValue: Number((runningQty * avgCost).toFixed(2)), rows };
+     return { item, avgCost, openingQty: fromDate ? openingQty : codedOpeningQty, totalIn, totalOut, closingQty: runningQty, closingValue: Number((runningQty * avgCost).toFixed(2)), rows };
    }
 
    function computeStagnantAndTurnoverReport({ daysThreshold = 60, warehouseId = 'ALL', fromDate = '', toDate = '' }) {
@@ -1619,22 +1788,6 @@ app
        alert(AWADENO.lang === 'ar' ? 'يرجى إدخال صنف واحد على الأقل بكمية أكبر من صفر.' : 'Please enter at least one item with qty > 0.');
        return false;
      }
-     const requiredDocAccs = [];
-     const preInvAcc = resolveWarehouseInventoryAccount(warehouseId);
-     if (meta.domain === 'SALES' || meta.domain === 'PURCHASES') {
-       requiredDocAccs.push(resolveDefaultPartnerAccount(txData.entityId, meta.domain === 'SALES'));
-       requiredDocAccs.push(preInvAcc);
-       if (type === 'SALE' || type === 'SALES_RETURN') requiredDocAccs.push(type === 'SALES_RETURN' ? '4102' : '4101', '5101', '2102', '5102', '2103');
-       if (type === 'PURCHASE' || type === 'PURCHASE_RETURN') requiredDocAccs.push('1105', '2103');
-     } else if (meta.domain === 'INVENTORY') {
-       requiredDocAccs.push(preInvAcc, type === 'OUT' ? '5103' : '4104');
-     }
-     const missingDocAccs = getUncodedAccounts(requiredDocAccs);
-     if (missingDocAccs.length) {
-       alert(`⛔ تم إيقاف الفاتورة/الحركة: توجد حسابات غير مكودة في دليل الحسابات وتحتاج إلى تكويد أولًا:\n• ${missingDocAccs.join('\n• ')}`);
-       return false;
-     }
-
      const subtotal = Number(cleanLines.reduce((s, l) => s + l.subtotal, 0).toFixed(2));
      const totalLineDiscount = Number(cleanLines.reduce((s, l) => s + l.discount, 0).toFixed(2));
      const headerDiscount = Number(txData.headerDiscount || 0);
@@ -1644,27 +1797,59 @@ app
      const whtAmount = Number(((netBeforeTax * whtRate) / 100).toFixed(2));
      const grandTotal = Number((netBeforeTax + vatAmount - whtAmount).toFixed(2));
 
+     const { itemSummary: preStockSnap } = computeStockSnapshot();
+     let preCogsVal = 0;
+     cleanLines.forEach((ln) => {
+       const avgCost = preStockSnap[ln.itemId]?.avgCost || ln.unitPrice;
+       preCogsVal += ln.qty * avgCost;
+     });
+     preCogsVal = Number(preCogsVal.toFixed(2));
+
+     const invAccCode = resolveAccountByRole('INVENTORY', txData.inventoryAccountCode) && (String(txData.inventoryAccountCode || '').trim() || resolveWarehouseInventoryAccount(warehouseId));
+     const isSalesDomain = meta.domain === 'SALES';
+     const partnerAccCode = String(txData.partnerAccountCode || '').trim() || resolveDefaultPartnerAccount(txData.entityId, isSalesDomain);
+     const revAccCode = resolveAccountByRole(type === 'SALES_RETURN' ? 'SALES_RETURN' : 'SALES_REV', txData.revenueAccountCode);
+     const discAccCode = resolveAccountByRole('SALES_DISC', txData.discountAccountCode);
+     const vatAccCode = resolveAccountByRole(isSalesDomain ? 'VAT_OUT' : 'VAT_IN', txData.vatAccountCode);
+     const whtAccCode = resolveAccountByRole('WHT', txData.whtAccountCode);
+     const cogsAccCode = resolveAccountByRole('COGS', txData.cogsAccountCode);
+     const defaultStkRole = type === 'OUT' ? 'STOCK_OUT_CONTRA' : 'STOCK_IN_CONTRA';
+     const stkContraCode = String(txData.stockContraAccountCode || '').trim() || resolveGeneralEntityAccount(txData.entityId, defaultStkRole, false);
+
+     const requiredDocAccs = [];
+     if (meta.domain === 'SALES' || meta.domain === 'PURCHASES') {
+       requiredDocAccs.push(partnerAccCode, invAccCode);
+       if (type === 'SALE' || type === 'SALES_RETURN') {
+         requiredDocAccs.push(revAccCode);
+         if (preCogsVal > 0) requiredDocAccs.push(cogsAccCode);
+         if (discount > 0) requiredDocAccs.push(discAccCode);
+         if (vatAmount > 0) requiredDocAccs.push(vatAccCode);
+         if (whtAmount > 0) requiredDocAccs.push(whtAccCode);
+       }
+       if (type === 'PURCHASE' || type === 'PURCHASE_RETURN') {
+         if (vatAmount > 0) requiredDocAccs.push(vatAccCode);
+         if (whtAmount > 0) requiredDocAccs.push(whtAccCode);
+       }
+     } else if (meta.domain === 'INVENTORY') {
+       requiredDocAccs.push(invAccCode, stkContraCode);
+     }
+     const missingDocAccs = getUncodedAccounts(requiredDocAccs);
+     if (missingDocAccs.length) {
+       alert(`⛔ تم إيقاف الفاتورة/الحركة: الحسابات التالية غير مكودة في دليل الحسابات ويجب تكويدها أولًا بأي كود تختاره:\n• ${formatMissingAccountNames(missingDocAccs).join('\n• ')}`);
+       return false;
+     }
+
      const existingIdx = AWADENO.transactions.findIndex((x) => x.id === id);
      const docNo = existingIdx >= 0
        ? AWADENO.transactions[existingIdx].docNo
        : `${type.slice(0, 3)}-${String(AWADENO.transactions.filter((x) => !x.isChildLine).length + 1).padStart(5, '0')}`;
 
-     const linkedPartner = txData.entityId ? AWADENO.entities.find((e) => e.id === txData.entityId) : null;
+     const linkedPartner = txData.entityId ? (AWADENO.entities.find((e) => e.id === txData.entityId) || (AWADENO.departments || []).find((dp) => dp.id === txData.entityId)) : null;
      const linkedWhObj = AWADENO.warehouses.find((w) => w.id === warehouseId);
      const linkedDeptId = txData.departmentId || linkedPartner?.departmentId || linkedWhObj?.departmentId || '';
      const linkedCcId = txData.costCenterId || linkedPartner?.costCenterId || linkedWhObj?.costCenterId || '';
 
-     const invAccCode = resolveWarehouseInventoryAccount(warehouseId);
-     const isSalesDomain = meta.domain === 'SALES';
-     const partnerAccCode = resolveDefaultPartnerAccount(txData.entityId, isSalesDomain);
-     const revAccCode = type === 'SALES_RETURN' ? '4102' : '4101';
-     const discAccCode = '5102';
-     const vatAccCode = isSalesDomain ? '2102' : '1105';
-     const whtAccCode = '2103';
-     const cogsAccCode = '5101';
-     const stkContraCode = type === 'OUT' ? '5103' : '4104';
-
-     const partnerLabel = linkedPartner ? `${linkedPartner.code} - ${linkedPartner.name}` : '';
+     const partnerLabel = txData.entityId ? getGeneralEntityLabel(txData.entityId) : '';
      const whLabel = linkedWhObj ? `${linkedWhObj.code} - ${linkedWhObj.name}` : '';
 
      const primaryLine = cleanLines[0];
@@ -1791,14 +1976,14 @@ app
          sourceId: id, sourceType: type, date, reference: docNo, description: `${meta.ar} ${docNo}${suffixText}`,
          lines: [
            { accountCode: invAccCode, debit: subtotal, credit: 0, memo: `${meta.ar} ${docNo}${suffixText}` },
-           { accountCode: stkContraCode, debit: 0, credit: subtotal, memo: `تسوية إضافة مخزنية ${docNo}${suffixText}` }
+           { accountCode: stkContraCode, debit: 0, credit: subtotal, memo: `${partnerLabel ? `حساب الجهة (${partnerLabel})` : 'تسوية إضافة مخزنية'} ${docNo}${suffixText}` }
          ]
        });
      } else if (type === 'OUT') {
        postJournalEntry({
          sourceId: id, sourceType: type, date, reference: docNo, description: `إذن صرف مخزني ${docNo}${suffixText}`,
          lines: [
-           { accountCode: stkContraCode, debit: cogsValue || subtotal, credit: 0, memo: `منصرف تشغيل/إداري ${docNo}${suffixText}` },
+           { accountCode: stkContraCode, debit: cogsValue || subtotal, credit: 0, memo: `${partnerLabel ? `حساب الجهة (${partnerLabel})` : 'منصرف تشغيل/إداري'} ${docNo}${suffixText}` },
            { accountCode: invAccCode, debit: 0, credit: cogsValue || subtotal, memo: `صرف مخزني ${docNo}${suffixText}` }
          ]
        });
@@ -2776,7 +2961,15 @@ ${insights.map((ins) => `${ins.icon} **${ins.title}:** ${ins.detail}`).join('\n'
        ${sub === 'income_stmt' ? renderIncomeStatementView() : ''}
        ${sub === 'balance_sheet' ? renderBalanceSheetView() : ''}
    
-       ${sub === 'coa' ? renderCoaTreeView() : ''}
+       ${sub === 'coa' ? `
+         ${AWADENO.regPage && AWADENO.regPage.active ? `
+           <div class="aw-card" style="padding:12px 16px;margin-bottom:12px;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;border-inline-start:4px solid #10b981;">
+             <span style="font-size:0.84rem;font-weight:700;">${AWADENO.lang === 'ar' ? 'بعد الانتهاء من التكويد يمكنك العودة وإعادة بناء القيد وتحديث البيانات تلقائيًا' : 'Once finished coding, return to rebuild entry & refresh data automatically'}</span>
+             <button type="button" class="aw-btn-sm aw-btn-success" onclick="switchMainTab(AWADENO.regPage.returnTab || 'sales'); AWADENO.regPage.active = true; rebuildDraftEntryAndSyncAfterCoding();">🔄 ${AWADENO.lang === 'ar' ? 'رجوع وإعادة بناء القيد وتحديث البيانات' : 'Return & Rebuild Entry'}</button>
+           </div>
+         ` : ''}
+         ${renderCoaTreeView()}
+       ` : ''}
    
        ${sub === 'journal' ? `
          <div class="aw-card" style="padding:18px;">
@@ -3074,17 +3267,19 @@ ${insights.map((ins) => `${ins.icon} **${ins.title}:** ${ins.detail}`).join('\n'
                    <th>${AWADENO.lang === 'ar' ? 'الكود' : 'Code'}</th>
                    <th>${AWADENO.lang === 'ar' ? 'الاسم' : 'Name'}</th>
                    <th>${AWADENO.lang === 'ar' ? 'الوحدة' : 'Unit'}</th>
+                   <th>${AWADENO.lang === 'ar' ? 'الرصيد الافتتاحي' : 'Opening Qty'}</th>
                    <th>${AWADENO.lang === 'ar' ? 'المخزن المرتبط (اختياري)' : 'Linked Warehouse (Optional)'}</th>
                    <th>${AWADENO.lang === 'ar' ? 'إجراءات' : 'Actions'}</th>
                  </tr>
                </thead>
                <tbody>
-                 ${AWADENO.items.length === 0 ? `<tr><td colspan="5" style="text-align:center;opacity:0.7;">—</td></tr>` :
+                 ${AWADENO.items.length === 0 ? `<tr><td colspan="6" style="text-align:center;opacity:0.7;">—</td></tr>` :
                    AWADENO.items.map((it) => `
                      <tr>
                        <td><strong>${escHtml(it.code)}</strong></td>
                        <td>${escHtml(it.name)}</td>
                        <td>${escHtml(it.unit || 'قطعة')}</td>
+                       <td>${Number(it.openingQty || 0) > 0 ? fmtNum(it.openingQty, 2) : '—'}</td>
                        <td>${escHtml(it.warehouseId ? getWarehouseName(it.warehouseId) : '—')}</td>
                        <td style="display:flex;gap:6px;">
                          ${canEditRecord(false) ? `<button type=\"button\" class=\"aw-btn-sm\" onclick=\"editItemModal('${escHtml(it.id)}')\">${t('editBtn')}</button>` : ''}
@@ -3125,17 +3320,95 @@ ${insights.map((ins) => `${ins.icon} **${ins.title}:** ${ins.detail}`).join('\n'
      `;
    }
    
-   function renderTaxSummaryView() {
+   function getMatchingRoleAccountBalance(roleKey, fallbackCodes = []) {
      const balances = getAllAccountBalances();
-     const vatIn = balances['1105']?.netBalance || 0;
-     const vatOut = balances['2102']?.netBalance || 0;
+     const resolvedCode = typeof resolveAccountByRole === 'function' ? resolveAccountByRole(roleKey) : '';
+     const candidateCodes = [];
+
+     if (resolvedCode && !String(resolvedCode).startsWith('UNCONFIGURED::')) {
+       candidateCodes.push(String(resolvedCode));
+     }
+     (fallbackCodes || []).forEach((c) => {
+       const sc = String(c || '').trim();
+       if (sc && !candidateCodes.includes(sc)) candidateCodes.push(sc);
+     });
+
+     const keywordsByRole = {
+       VAT_OUT: ['مخرجات', 'output'],
+       VAT_IN: ['مدخلات', 'input'],
+       WHT: ['منبع', 'خصم وتحصيل', 'خصم ضريبه', 'withholding', 'wht']
+     };
+     const kws = (keywordsByRole[roleKey] || []).map((k) =>
+       typeof normalizeAccountMatchText === 'function' ? normalizeAccountMatchText(k) : String(k).toLowerCase()
+     );
+
+     if (kws.length) {
+       (AWADENO.accounts || []).forEach((acc) => {
+         const normAr = typeof normalizeAccountMatchText === 'function'
+           ? normalizeAccountMatchText(acc.name_ar)
+           : String(acc.name_ar || '').toLowerCase();
+         const normEn = typeof normalizeAccountMatchText === 'function'
+           ? normalizeAccountMatchText(acc.name_en)
+           : String(acc.name_en || '').toLowerCase();
+         if (kws.some((kw) => normAr.includes(kw) || normEn.includes(kw))) {
+           const sc = String(acc.code);
+           if (!candidateCodes.includes(sc)) candidateCodes.push(sc);
+         }
+       });
+     }
+
+     let sum = 0;
+     const matchedLabels = [];
+     candidateCodes.forEach((code) => {
+       if (Object.prototype.hasOwnProperty.call(balances, code)) {
+         sum += Number(balances[code]?.netBalance || 0);
+         matchedLabels.push(getAccountName(code));
+       }
+     });
+
+     return {
+       balance: Number(sum.toFixed(2)),
+       accountLabel: matchedLabels[0] || getAccountName(resolvedCode),
+       allAccounts: matchedLabels
+     };
+   }
+
+   function renderTaxSummaryView() {
+     const isAr = AWADENO.lang === 'ar';
+     const vatOutInfo = getMatchingRoleAccountBalance('VAT_OUT', ['2102']);
+     const vatInInfo = getMatchingRoleAccountBalance('VAT_IN', ['1105']);
+     const whtInfo = getMatchingRoleAccountBalance('WHT', ['2103']);
+
+     const vatOut = vatOutInfo.balance;
+     const vatIn = vatInInfo.balance;
+     const whtVal = whtInfo.balance;
+
      return `
        <div class="aw-card" style="padding:18px;">
-         <h2 style="margin:0 0 12px 0;">🏛️ ${AWADENO.lang === 'ar' ? 'ملخص ضريبة القيمة المضافة' : 'VAT Reconciliation'}</h2>
+         <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:12px;">
+           <h2 style="margin:0;">🏛️ ${isAr ? 'ملخص ضريبة القيمة المضافة والخصم والتحصيل' : 'VAT & Withholding Tax Reconciliation'}</h2>
+           <button type="button" class="aw-btn-sm aw-btn-outline" onclick="if(typeof rebuildDraftEntryAndSyncAfterCoding==='function'){rebuildDraftEntryAndSyncAfterCoding();}else{renderApp();}">🔄 ${isAr ? 'تحديث الأرصدة من الشجرة' : 'Refresh From COA'}</button>
+         </div>
          <div class="aw-kpi-grid">
-           <div class="aw-kpi-card"><div class="aw-kpi-label">${AWADENO.lang === 'ar' ? 'ضريبة مخرجات' : 'VAT Output'}</div><div class="aw-kpi-val" style="color:#ec4899;">${fmtNum(vatOut)}</div></div>
-           <div class="aw-kpi-card"><div class="aw-kpi-label">${AWADENO.lang === 'ar' ? 'ضريبة مدخلات' : 'VAT Input'}</div><div class="aw-kpi-val" style="color:#0284c7;">${fmtNum(vatIn)}</div></div>
-           <div class="aw-kpi-card"><div class="aw-kpi-label">${AWADENO.lang === 'ar' ? 'الصافي المستحق' : 'Net Payable'}</div><div class="aw-kpi-val" style="color:#eab308;">${fmtNum(vatOut - vatIn)}</div></div>
+           <div class="aw-kpi-card">
+             <div class="aw-kpi-label">${isAr ? 'ضريبة مخرجات' : 'VAT Output'}</div>
+             <div class="aw-kpi-val" style="color:#ec4899;">${fmtNum(vatOut)}</div>
+             <div style="font-size:0.75rem;opacity:0.75;margin-top:4px;">${escHtml(vatOutInfo.accountLabel)}</div>
+           </div>
+           <div class="aw-kpi-card">
+             <div class="aw-kpi-label">${isAr ? 'ضريبة مدخلات' : 'VAT Input'}</div>
+             <div class="aw-kpi-val" style="color:#0284c7;">${fmtNum(vatIn)}</div>
+             <div style="font-size:0.75rem;opacity:0.75;margin-top:4px;">${escHtml(vatInInfo.accountLabel)}</div>
+           </div>
+           <div class="aw-kpi-card">
+             <div class="aw-kpi-label">${isAr ? 'الصافي المستحق (قيمة مضافة)' : 'Net VAT Payable'}</div>
+             <div class="aw-kpi-val" style="color:#eab308;">${fmtNum(vatOut - vatIn)}</div>
+           </div>
+           <div class="aw-kpi-card">
+             <div class="aw-kpi-label">${isAr ? 'ضريبة الخصم والتحصيل (منبع)' : 'Withholding Tax (WHT)'}</div>
+             <div class="aw-kpi-val" style="color:#10b981;">${fmtNum(whtVal)}</div>
+             <div style="font-size:0.75rem;opacity:0.75;margin-top:4px;">${escHtml(whtInfo.accountLabel)}</div>
+           </div>
          </div>
        </div>
      `;
@@ -3156,12 +3429,13 @@ ${insights.map((ins) => `${ins.icon} **${ins.title}:** ${ins.detail}`).join('\n'
            <button type="button" class="aw-btn aw-btn-outline" onclick="exportItemCardExcel()">📥 Excel</button>
          </div>
 
-         <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px;margin-bottom:14px;padding:12px;border-radius:10px;background:var(--bg-kpi);">
+         <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px;margin-bottom:14px;padding:12px;border-radius:10px;background:var(--bg-kpi);align-items:end;">
            <div>
-             <label style="display:block;font-size:0.78rem;margin-bottom:4px;">${isAr ? 'الصنف:' : 'Item:'}</label>
-             <select class="aw-input" onchange="AWADENO.itemCardFilters.itemId=this.value; renderApp();">
-               ${AWADENO.items.map((it) => `<option value="${it.id}" ${f.itemId === it.id ? 'selected' : ''}>${escHtml(it.code)} — ${escHtml(it.name)}</option>`).join('')}
-             </select>
+             <label style="display:block;font-size:0.78rem;margin-bottom:4px;">${isAr ? 'ابحث واختر الصنف:' : 'Search & Select Item:'}</label>
+             <input list="ic-items-datalist" class="aw-input" value="${escHtml((() => { const curIt = AWADENO.items.find(x => x.id === f.itemId); return curIt ? (curIt.code + ' - ' + curIt.name) : ''; })())}" placeholder="${isAr ? 'ابحث بكود الصنف أو اسمه...' : 'Search item...'}" onchange="const v=this.value.trim(); const found=AWADENO.items.find(x => (x.code + ' - ' + x.name) === v || (x.code + ' — ' + x.name) === v || x.code.toLowerCase() === v.toLowerCase() || x.name.includes(v)); if(found){AWADENO.itemCardFilters.itemId=found.id; renderApp();}" />
+             <datalist id="ic-items-datalist">
+               ${AWADENO.items.map((it) => `<option value="${escHtml(it.code)} — ${escHtml(it.name)}"></option>`).join('')}
+             </datalist>
            </div>
            <div>
              <label style="display:block;font-size:0.78rem;margin-bottom:4px;">${isAr ? 'المخزن:' : 'Warehouse:'}</label>
@@ -3171,13 +3445,14 @@ ${insights.map((ins) => `${ins.icon} **${ins.title}:** ${ins.detail}`).join('\n'
              </select>
            </div>
            <div>
-             <label style="display:block;font-size:0.78rem;margin-bottom:4px;">${isAr ? 'من تاريخ:' : 'From:'}</label>
-             <input type="date" class="aw-input" value="${f.fromDate}" onchange="AWADENO.itemCardFilters.fromDate=this.value; renderApp();" />
+             <label style="display:block;font-size:0.78rem;margin-bottom:4px;">${isAr ? 'من تاريخ (اختياري):' : 'From (Optional):'}</label>
+             <input type="date" class="aw-input" value="${f.fromDate || ''}" onchange="AWADENO.itemCardFilters.fromDate=this.value; renderApp();" />
            </div>
            <div>
-             <label style="display:block;font-size:0.78rem;margin-bottom:4px;">${isAr ? 'إلى تاريخ:' : 'To:'}</label>
-             <input type="date" class="aw-input" value="${f.toDate}" onchange="AWADENO.itemCardFilters.toDate=this.value; renderApp();" />
+             <label style="display:block;font-size:0.78rem;margin-bottom:4px;">${isAr ? 'إلى تاريخ (اختياري):' : 'To (Optional):'}</label>
+             <input type="date" class="aw-input" value="${f.toDate || ''}" onchange="AWADENO.itemCardFilters.toDate=this.value; renderApp();" />
            </div>
+           ${(f.fromDate || f.toDate) ? `<button type="button" class="aw-btn aw-btn-outline" onclick="AWADENO.itemCardFilters.fromDate=''; AWADENO.itemCardFilters.toDate=''; renderApp();">🔄 ${isAr ? 'عرض جميع الحركات' : 'Show All'}</button>` : ''}
          </div>
 
          ${!card ? `<p style="opacity:0.7;">${isAr ? 'يرجى تكويد صنف أولاً لعرض حركته.' : 'Please add an item first.'}</p>` : `
@@ -4467,11 +4742,15 @@ ${insights.map((ins) => `${ins.icon} **${ins.title}:** ${ins.detail}`).join('\n'
      const code = String($('itm-code').value || '').trim();
      const name = String($('itm-name').value || '').trim();
      if (!code || !name) return alert(AWADENO.lang === 'ar' ? 'يرجى إدخال كود الصنف واسمه.' : 'Please enter item code and name.');
+     const openingQty = Number($('itm-open-qty')?.value || 0);
+     const initialCost = Number($('itm-open-cost')?.value || 0);
      AWADENO.items.push({
        id: uid('ITM'),
        code,
        name,
        unit: String($('itm-unit').value || '').trim() || 'قطعة',
+       openingQty: Number.isFinite(openingQty) ? openingQty : 0,
+       initialCost: Number.isFinite(initialCost) ? initialCost : 0,
        warehouseId: $('itm-wh')?.value || ''
      });
      persistAllData();
@@ -4491,18 +4770,76 @@ ${insights.map((ins) => `${ins.icon} **${ins.title}:** ${ins.detail}`).join('\n'
      renderApp();
    };
    
+
+   function resolveGeneralEntityAccount(entityId, fallbackRoleOrCode, preferSales = false) {
+     const resolveFallback = () => {
+       if (!fallbackRoleOrCode) return '';
+       if (/^[A-Z_]+$/.test(String(fallbackRoleOrCode))) {
+         return resolveAccountByRole(fallbackRoleOrCode);
+       }
+       return String(fallbackRoleOrCode);
+     };
+
+     if (!entityId) return resolveFallback();
+     const ent = AWADENO.entities.find((e) => e.id === entityId);
+     if (ent) {
+       if (ent.glAccountCode && AWADENO.accounts.some((a) => String(a.code) === String(ent.glAccountCode))) {
+         return String(ent.glAccountCode);
+       }
+       if (ent.name) {
+         const exact = AWADENO.accounts.find((a) => String(a.name_ar || '').trim() === String(ent.name).trim());
+         if (exact) return String(exact.code);
+         const partial = AWADENO.accounts.find((a) => String(a.name_ar || '').includes(String(ent.name).trim()));
+         if (partial) return String(partial.code);
+         return `ENT_UNCONFIGURED::${ent.name}`;
+       }
+       return resolveAccountByRole(ent.type === 'CUSTOMER' ? 'CUSTOMERS' : 'SUPPLIERS');
+     }
+     const dept = (AWADENO.departments || []).find((d) => d.id === entityId || d.code === entityId);
+     if (dept) {
+       if (dept.glAccountCode && AWADENO.accounts.some((a) => String(a.code) === String(dept.glAccountCode))) {
+         return String(dept.glAccountCode);
+       }
+       if (dept.name) {
+         const exact = AWADENO.accounts.find((a) => String(a.name_ar || '').trim() === String(dept.name).trim());
+         if (exact) return String(exact.code);
+         return `ENT_UNCONFIGURED::${dept.name}`;
+       }
+       return resolveFallback();
+     }
+     const whSite = (AWADENO.warehouses || []).find((w) => w.id === entityId);
+     if (whSite) {
+       return resolveWarehouseInventoryAccount(whSite.id);
+     }
+     const ccSite = (AWADENO.costCenters || []).find((c) => c.id === entityId);
+     if (ccSite) {
+       if (ccSite.glAccountCode && AWADENO.accounts.some((a) => String(a.code) === String(ccSite.glAccountCode))) {
+         return String(ccSite.glAccountCode);
+       }
+       if (ccSite.name) {
+         const exact = AWADENO.accounts.find((a) => String(a.name_ar || '').trim() === String(ccSite.name).trim());
+         if (exact) return String(exact.code);
+         return `ENT_UNCONFIGURED::${ccSite.name}`;
+       }
+     }
+     return resolveFallback();
+   }
+
+   function getGeneralEntityLabel(entityId) {
+     if (!entityId) return '';
+     const ent = AWADENO.entities.find((e) => e.id === entityId);
+     if (ent) return `${ent.code} - ${ent.name}`;
+     const dept = (AWADENO.departments || []).find((d) => d.id === entityId || d.code === entityId);
+     if (dept) return `${dept.code} - ${dept.name}`;
+     const whSite = (AWADENO.warehouses || []).find((w) => w.id === entityId);
+     if (whSite) return `${whSite.code} - ${whSite.name}`;
+     const ccSite = (AWADENO.costCenters || []).find((c) => c.id === entityId);
+     if (ccSite) return `${ccSite.code} - ${ccSite.name}`;
+     return String(entityId);
+   }
+
    function resolveDefaultPartnerAccount(entityId, isSales) {
-     const ent = entityId ? AWADENO.entities.find((e) => e.id === entityId) : null;
-     if (ent?.glAccountCode && AWADENO.accounts.some((a) => String(a.code) === String(ent.glAccountCode))) {
-       return String(ent.glAccountCode);
-     }
-     if (ent?.name) {
-       const exact = AWADENO.accounts.find((a) => String(a.name_ar || '').trim() === String(ent.name).trim());
-       if (exact) return String(exact.code);
-       const partial = AWADENO.accounts.find((a) => String(a.name_ar || '').includes(String(ent.name).trim()));
-       if (partial) return String(partial.code);
-     }
-     return isSales ? '1103' : '2101';
+     return resolveGeneralEntityAccount(entityId, isSales ? 'CUSTOMERS' : 'SUPPLIERS', isSales);
    }
 
    window.openCommercialModal = function (domain, editId = null) {
@@ -4590,7 +4927,14 @@ ${insights.map((ins) => `${ins.icon} **${ins.title}:** ${ins.detail}`).join('\n'
        whtRate: Number($('doc-wht') ? $('doc-wht').value : (d.whtRate ?? 0)),
        notes: $('doc-notes') ? $('doc-notes').value : (d.notes || ''),
        departmentId: $('reg-department') ? $('reg-department').value : (d.departmentId || ''),
-       costCenterId: $('reg-cost-center') ? $('reg-cost-center').value : (d.costCenterId || '')
+       costCenterId: $('reg-cost-center') ? $('reg-cost-center').value : (d.costCenterId || ''),
+       inventoryAccountCode: d.inventoryAccountCode || '',
+       partnerAccountCode: d.partnerAccountCode || '',
+       revenueAccountCode: d.revenueAccountCode || '',
+       vatAccountCode: d.vatAccountCode || '',
+       whtAccountCode: d.whtAccountCode || '',
+       cogsAccountCode: d.cogsAccountCode || '',
+       discountAccountCode: d.discountAccountCode || ''
      });
      if (ok) {
        AWADENO.regPage.active = false;
@@ -4623,6 +4967,7 @@ ${insights.map((ins) => `${ins.icon} **${ins.title}:** ${ins.detail}`).join('\n'
          type: defType,
          date: existing?.date || new Date().toISOString().slice(0, 10),
          warehouseId: defWhId,
+         entityId: existing?.entityId || '',
          lines: initialLines,
          notes: existing?.notes || ''
        }
@@ -4637,8 +4982,13 @@ ${insights.map((ins) => `${ins.icon} **${ins.title}:** ${ins.detail}`).join('\n'
        type: $('stk-type') ? $('stk-type').value : d.type,
        date: $('stk-date') ? $('stk-date').value : d.date,
        warehouseId: $('stk-wh') ? $('stk-wh').value : d.warehouseId,
+       entityId: $('stk-partner') ? $('stk-partner').value : (d.entityId || ''),
        lines: d.lines || [],
-       notes: $('stk-notes') ? $('stk-notes').value : (d.notes || '')
+       notes: $('stk-notes') ? $('stk-notes').value : (d.notes || ''),
+       departmentId: $('reg-department') ? $('reg-department').value : (d.departmentId || ''),
+       costCenterId: $('reg-cost-center') ? $('reg-cost-center').value : (d.costCenterId || ''),
+       inventoryAccountCode: d.inventoryAccountCode || '',
+       stockContraAccountCode: d.stockContraAccountCode || ''
      });
      if (ok) {
        AWADENO.regPage.active = false;
@@ -5380,21 +5730,24 @@ ${insights.map((ins) => `${ins.icon} **${ins.title}:** ${ins.detail}`).join('\n'
 
    function resolveWarehouseInventoryAccount(warehouseId) {
      const wh = AWADENO.warehouses.find((w) => w.id === warehouseId);
-     if (!wh) return '1104';
+     if (!wh) return resolveAccountByRole('INVENTORY');
      if (wh.glAccountCode && AWADENO.accounts.some((a) => String(a.code) === String(wh.glAccountCode))) {
        return String(wh.glAccountCode);
      }
      const whName = String(wh.name || '').trim();
      if (whName) {
-       const exactMatch = AWADENO.accounts.find((a) => String(a.name_ar || '').trim() === whName || String(a.name_ar || '').includes(whName));
+       const exactMatch = AWADENO.accounts.find((a) => String(a.name_ar || '').trim() === whName);
        if (exactMatch) return String(exactMatch.code);
+       const partialMatch = AWADENO.accounts.find((a) => String(a.name_ar || '').includes(whName));
+       if (partialMatch) return String(partialMatch.code);
        const bareName = whName.replace(/^مخزن\s+/, '').trim();
        if (bareName) {
-         const invMatch = AWADENO.accounts.find((a) => String(a.code).startsWith('1104') && String(a.name_ar || '').includes(bareName));
+         const invMatch = AWADENO.accounts.find((a) => a.category === 'ASSET' && String(a.name_ar || '').includes(bareName));
          if (invMatch) return String(invMatch.code);
        }
+       return `WH_UNCONFIGURED::${whName}`;
      }
-     return '1104';
+     return resolveAccountByRole('INVENTORY');
    }
 
    function computeCommercialDraftPreview(d) {
@@ -5435,12 +5788,18 @@ ${insights.map((ins) => `${ins.icon} **${ins.title}:** ${ins.detail}`).join('\n'
      cogsValue = Number(cogsValue.toFixed(2));
      const docRef = d.docNo || (type.slice(0, 3) + '-NEW');
 
-     const invAccCode = resolveWarehouseInventoryAccount(d.warehouseId);
-     const linkedPartner = d.entityId ? AWADENO.entities.find((e) => e.id === d.entityId) : null;
+     const invAccCode = String(d.inventoryAccountCode || '').trim() || resolveWarehouseInventoryAccount(d.warehouseId);
      const linkedWhObj = AWADENO.warehouses.find((w) => w.id === d.warehouseId);
-     const partnerAccCode = resolveDefaultPartnerAccount(d.entityId, meta.domain === 'SALES');
+     const partnerAccCode = String(d.partnerAccountCode || '').trim() || resolveDefaultPartnerAccount(d.entityId, meta.domain === 'SALES');
+     const revAccCode = resolveAccountByRole(type === 'SALES_RETURN' ? 'SALES_RETURN' : 'SALES_REV', d.revenueAccountCode);
+     const discAccCode = resolveAccountByRole('SALES_DISC', d.discountAccountCode);
+     const vatAccCode = resolveAccountByRole(meta.domain === 'SALES' ? 'VAT_OUT' : 'VAT_IN', d.vatAccountCode);
+     const whtAccCode = resolveAccountByRole('WHT', d.whtAccountCode);
+     const cogsAccCode = resolveAccountByRole('COGS', d.cogsAccountCode);
+     const defaultStkRole = type === 'OUT' ? 'STOCK_OUT_CONTRA' : 'STOCK_IN_CONTRA';
+     const stkContraCode = String(d.stockContraAccountCode || '').trim() || resolveGeneralEntityAccount(d.entityId, defaultStkRole, false);
 
-     const partnerLabel = linkedPartner ? `${linkedPartner.code} - ${linkedPartner.name}` : '';
+     const partnerLabel = d.entityId ? getGeneralEntityLabel(d.entityId) : '';
      const whLabel = linkedWhObj ? `${linkedWhObj.code} - ${linkedWhObj.name}` : '';
      const contextSuffix = [partnerLabel, whLabel].filter(Boolean).join(' | ');
      const suffixText = contextSuffix ? ` (${contextSuffix})` : '';
@@ -5448,42 +5807,42 @@ ${insights.map((ins) => `${ins.icon} **${ins.title}:** ${ins.detail}`).join('\n'
      const lines = [];
      if (type === 'SALE') {
        if (grandTotal > 0) lines.push({ accountCode: partnerAccCode, debit: grandTotal, credit: 0, memo: `فاتورة مبيعات ${docRef}${suffixText}` });
-       if (subtotal > 0) lines.push({ accountCode: '4101', debit: 0, credit: subtotal, memo: `إيراد مبيعات ${docRef}${suffixText}` });
-       if (discount > 0) lines.push({ accountCode: '5102', debit: discount, credit: 0, memo: `خصم مسموح به ${docRef}${suffixText}` });
-       if (vatAmount > 0) lines.push({ accountCode: '2102', debit: 0, credit: vatAmount, memo: `ض.ق.م مخرجات ${docRef}${suffixText}` });
-       if (whtAmount > 0) lines.push({ accountCode: '2103', debit: whtAmount, credit: 0, memo: `خصم ضريبة منبع (مبيعات) ${docRef}${suffixText}` });
+       if (subtotal > 0) lines.push({ accountCode: revAccCode, debit: 0, credit: subtotal, memo: `إيراد مبيعات ${docRef}${suffixText}` });
+       if (discount > 0) lines.push({ accountCode: discAccCode, debit: discount, credit: 0, memo: `خصم مسموح به ${docRef}${suffixText}` });
+       if (vatAmount > 0) lines.push({ accountCode: vatAccCode, debit: 0, credit: vatAmount, memo: `ض.ق.م مخرجات ${docRef}${suffixText}` });
+       if (whtAmount > 0) lines.push({ accountCode: whtAccCode, debit: whtAmount, credit: 0, memo: `خصم ضريبة منبع (مبيعات) ${docRef}${suffixText}` });
        if (cogsValue > 0) {
-         lines.push({ accountCode: '5101', debit: cogsValue, credit: 0, memo: `تكلفة بضاعة مباعة ${docRef}${suffixText}` });
+         lines.push({ accountCode: cogsAccCode, debit: cogsValue, credit: 0, memo: `تكلفة بضاعة مباعة ${docRef}${suffixText}` });
          lines.push({ accountCode: invAccCode, debit: 0, credit: cogsValue, memo: `صرف مخزني ${docRef}${suffixText}` });
        }
      } else if (type === 'SALES_RETURN') {
-       if (netBeforeTax > 0) lines.push({ accountCode: '4102', debit: netBeforeTax, credit: 0, memo: `مردود مبيعات ${docRef}${suffixText}` });
+       if (netBeforeTax > 0) lines.push({ accountCode: revAccCode, debit: netBeforeTax, credit: 0, memo: `مردود مبيعات ${docRef}${suffixText}` });
        if (grandTotal > 0) lines.push({ accountCode: partnerAccCode, debit: 0, credit: grandTotal, memo: `إشعار دائن عميل ${docRef}${suffixText}` });
-       if (vatAmount > 0) lines.push({ accountCode: '2102', debit: vatAmount, credit: 0, memo: `تسوية ض.ق.م ${docRef}${suffixText}` });
-       if (whtAmount > 0) lines.push({ accountCode: '2103', debit: 0, credit: whtAmount, memo: `عكس خصم ضريبة منبع ${docRef}${suffixText}` });
+       if (vatAmount > 0) lines.push({ accountCode: vatAccCode, debit: vatAmount, credit: 0, memo: `تسوية ض.ق.م ${docRef}${suffixText}` });
+       if (whtAmount > 0) lines.push({ accountCode: whtAccCode, debit: 0, credit: whtAmount, memo: `عكس خصم ضريبة منبع ${docRef}${suffixText}` });
        if (cogsValue > 0) {
          lines.push({ accountCode: invAccCode, debit: cogsValue, credit: 0, memo: `إعادة للمخزون ${docRef}${suffixText}` });
-         lines.push({ accountCode: '5101', debit: 0, credit: cogsValue, memo: `عكس تكلفة مبيعات ${docRef}${suffixText}` });
+         lines.push({ accountCode: cogsAccCode, debit: 0, credit: cogsValue, memo: `عكس تكلفة مبيعات ${docRef}${suffixText}` });
        }
      } else if (type === 'PURCHASE') {
        if (netBeforeTax > 0) lines.push({ accountCode: invAccCode, debit: netBeforeTax, credit: 0, memo: `مشتريات مخزنية ${docRef}${suffixText}` });
        if (grandTotal > 0) lines.push({ accountCode: partnerAccCode, debit: 0, credit: grandTotal, memo: `استحقاق مورد ${docRef}${suffixText}` });
-       if (vatAmount > 0) lines.push({ accountCode: '1105', debit: vatAmount, credit: 0, memo: `ض.ق.م مدخلات ${docRef}${suffixText}` });
-       if (whtAmount > 0) lines.push({ accountCode: '2103', debit: 0, credit: whtAmount, memo: `خصم ضريبة منبع (مشتريات) ${docRef}${suffixText}` });
+       if (vatAmount > 0) lines.push({ accountCode: vatAccCode, debit: vatAmount, credit: 0, memo: `ض.ق.م مدخلات ${docRef}${suffixText}` });
+       if (whtAmount > 0) lines.push({ accountCode: whtAccCode, debit: 0, credit: whtAmount, memo: `خصم ضريبة منبع (مشتريات) ${docRef}${suffixText}` });
      } else if (type === 'PURCHASE_RETURN') {
        if (grandTotal > 0) lines.push({ accountCode: partnerAccCode, debit: grandTotal, credit: 0, memo: `إشعار مدين مورد ${docRef}${suffixText}` });
        if (netBeforeTax > 0) lines.push({ accountCode: invAccCode, debit: 0, credit: netBeforeTax, memo: `مردود مشتريات ${docRef}${suffixText}` });
-       if (vatAmount > 0) lines.push({ accountCode: '1105', debit: 0, credit: vatAmount, memo: `تسوية ض.ق.م مدخلات ${docRef}${suffixText}` });
-       if (whtAmount > 0) lines.push({ accountCode: '2103', debit: whtAmount, credit: 0, memo: `عكس خصم ضريبة منبع ${docRef}${suffixText}` });
+       if (vatAmount > 0) lines.push({ accountCode: vatAccCode, debit: 0, credit: vatAmount, memo: `تسوية ض.ق.م مدخلات ${docRef}${suffixText}` });
+       if (whtAmount > 0) lines.push({ accountCode: whtAccCode, debit: whtAmount, credit: 0, memo: `عكس خصم ضريبة منبع ${docRef}${suffixText}` });
      } else if (type === 'IN' || type === 'DEPT_RETURN') {
        if (subtotal > 0) {
          lines.push({ accountCode: invAccCode, debit: subtotal, credit: 0, memo: `${meta.ar} ${docRef}${suffixText}` });
-         lines.push({ accountCode: '4104', debit: 0, credit: subtotal, memo: `تسوية إضافة مخزنية ${docRef}${suffixText}` });
+         lines.push({ accountCode: stkContraCode, debit: 0, credit: subtotal, memo: `${partnerLabel ? `حساب الجهة (${partnerLabel})` : 'تسوية إضافة مخزنية'} ${docRef}${suffixText}` });
        }
      } else if (type === 'OUT') {
        const outVal = cogsValue || subtotal;
        if (outVal > 0) {
-         lines.push({ accountCode: '5103', debit: outVal, credit: 0, memo: `منصرف تشغيل/إداري ${docRef}${suffixText}` });
+         lines.push({ accountCode: stkContraCode, debit: outVal, credit: 0, memo: `${partnerLabel ? `حساب الجهة (${partnerLabel})` : 'منصرف تشغيل/إداري'} ${docRef}${suffixText}` });
          lines.push({ accountCode: invAccCode, debit: 0, credit: outVal, memo: `صرف مخزني ${docRef}${suffixText}` });
        }
      }
@@ -5493,15 +5852,73 @@ ${insights.map((ins) => `${ins.icon} **${ins.title}:** ${ins.detail}`).join('\n'
      return { subtotal, discount, netBeforeTax, vatAmount, whtAmount, grandTotal, cogsValue, lines, totalDebit, totalCredit, balanced: Math.abs(totalDebit - totalCredit) < 0.02 };
    }
 
+
+   window.rebuildDraftEntryAndSyncAfterCoding = function () {
+     if (typeof loadLocalData === 'function') {
+       try { loadLocalData(); } catch (_) {}
+     }
+     if (typeof loadSystemUsers === 'function') {
+       try { loadSystemUsers(); } catch (_) {}
+     }
+
+     const d = AWADENO.regPage && AWADENO.regPage.draft ? AWADENO.regPage.draft : null;
+     if (d) {
+       d.inventoryAccountCode = '';
+       d.partnerAccountCode = '';
+       d.revenueAccountCode = '';
+       d.vatAccountCode = '';
+       d.whtAccountCode = '';
+       d.cogsAccountCode = '';
+       d.discountAccountCode = '';
+       d.stockContraAccountCode = '';
+
+       if (d.id) {
+         const existingTx = AWADENO.transactions.find((x) => x.id === d.id);
+         if (existingTx) {
+           const rebuilt = computeCommercialDraftPreview({ ...existingTx, ...d });
+           if (rebuilt && Array.isArray(rebuilt.lines) && rebuilt.lines.length && rebuilt.balanced) {
+             const uncoded = getUncodedAccounts(rebuilt.lines.map((l) => l.accountCode));
+             if (!uncoded.length) {
+               postJournalEntry({
+                 sourceId: existingTx.id,
+                 sourceType: existingTx.type,
+                 date: d.date || existingTx.date,
+                 reference: existingTx.docNo,
+                 description: existingTx.notes || `${getDocMeta(existingTx.type).ar} ${existingTx.docNo}`,
+                 lines: rebuilt.lines
+               });
+               if (typeof persistAllData === 'function') {
+                 persistAllData();
+               }
+             }
+           }
+         }
+       }
+     }
+
+     AWADENO._postCodingRebuildNotice = AWADENO.lang === 'ar'
+       ? '🔄 تم إعادة بناء القيد وتحديث بيانات الشجرة والحسابات تلقائيًا.'
+       : '🔄 Journal entry rebuilt and COA / master data refreshed automatically.';
+
+     renderApp();
+     if (typeof window.refreshRegLivePreview === 'function') {
+       setTimeout(() => { try { window.refreshRegLivePreview(); } catch (_) {} }, 20);
+     }
+   };
+
    function renderJournalPreviewBox(lines, totalDebit, totalCredit, isAr) {
      const balanced = Math.abs((totalDebit || 0) - (totalCredit || 0)) < 0.02 && (totalDebit > 0 || totalCredit > 0);
      return `
        <div class="aw-card" style="padding:16px;border-inline-start:4px solid ${balanced ? '#10b981' : '#f59e0b'};">
          <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:10px;">
-           <h4 style="margin:0;">📒 ${isAr ? 'القيد المحاسبي التلقائي (مطابق لبيانات الفاتورة)' : 'Automatic Journal Entry (Synced with Invoice)'}</h4>
+           <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+             <h4 style="margin:0;">📒 ${isAr ? 'القيد المحاسبي التلقائي (مطابق لبيانات الفاتورة)' : 'Automatic Journal Entry (Synced with Invoice)'}</h4>
+             <button type="button" class="aw-btn-sm aw-btn-outline" onclick="rebuildDraftEntryAndSyncAfterCoding()">🔄 ${isAr ? 'إعادة بناء القيد وتحديث البيانات بعد التكويد' : 'Rebuild Entry & Sync After Coding'}</button>
+           </div>
            <span style="font-size:0.78rem;font-weight:700;padding:3px 8px;border-radius:6px;background:${balanced ? 'rgba(16,185,129,0.15)' : 'rgba(245,158,11,0.15)'};color:${balanced ? '#10b981' : '#f59e0b'};">
              ${balanced ? (isAr ? '✅ القيد متوازن وجاهز للترحيل' : '✅ Balanced Entry') : (isAr ? '⏳ بانتظار إدخال أصناف وكميات' : '⏳ Awaiting Items & Amounts')}
            </span>
+           ${AWADENO._postCodingRebuildNotice ? `<div style="width:100%;margin-top:6px;padding:7px 10px;border-radius:7px;background:rgba(16,185,129,0.12);color:#10b981;font-size:0.8rem;font-weight:700;">${escHtml(AWADENO._postCodingRebuildNotice)}</div>` : ''}
          </div>
          <div style="overflow-x:auto;">
            <table class="aw-table">
@@ -5661,10 +6078,13 @@ ${insights.map((ins) => `${ins.icon} **${ins.title}:** ${ins.detail}`).join('\n'
                </div>
                <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
                  <div>
-                   <label style="display:block;font-size:0.78rem;margin-bottom:4px;">${isAr ? (isSales ? 'العميل:' : 'المورد:') : 'Partner:'}</label>
+                   <label style="display:block;font-size:0.78rem;margin-bottom:4px;">${isAr ? (isSales ? 'الجهة (عميل / قسم / موقع):' : 'الجهة (مورد / قسم / موقع):') : 'Entity:'}</label>
                    <select id="doc-partner" class="aw-input" onchange="updateRegDraftField('entityId', this.value)">
-                     <option value="">${isAr ? '— اختر الجهة —' : '— Select Partner —'}</option>
-                     ${AWADENO.entities.filter((e) => e.type === (isSales ? 'CUSTOMER' : 'SUPPLIER')).map((p) => `<option value="${p.id}" ${d.entityId === p.id ? 'selected' : ''}>${escHtml(p.code)} — ${escHtml(p.name)}</option>`).join('')}
+                     <option value="">${isAr ? '— اختر الجهة —' : '— Select Entity —'}</option>
+                     ${AWADENO.entities.filter((e) => e.type === (isSales ? 'CUSTOMER' : 'SUPPLIER')).map((p) => `<option value="${p.id}" ${d.entityId === p.id ? 'selected' : ''}>${escHtml(p.code)} — ${escHtml(p.name)} (${p.type === 'CUSTOMER' ? (isAr ? 'عميل' : 'Customer') : (isAr ? 'مورد' : 'Supplier')})</option>`).join('')}
+                     ${AWADENO.entities.filter((e) => e.type !== (isSales ? 'CUSTOMER' : 'SUPPLIER')).map((p) => `<option value="${p.id}" ${d.entityId === p.id ? 'selected' : ''}>${escHtml(p.code)} — ${escHtml(p.name)} (${p.type === 'CUSTOMER' ? (isAr ? 'عميل' : 'Customer') : (isAr ? 'مورد' : 'Supplier')})</option>`).join('')}
+                     ${(AWADENO.departments || []).map((dp) => `<option value="${dp.id}" ${d.entityId === dp.id ? 'selected' : ''}>${escHtml(dp.code)} — ${escHtml(dp.name)} (${isAr ? 'قسم' : 'Dept'})</option>`).join('')}
+                     ${(AWADENO.costCenters || []).map((cc) => `<option value="${cc.id}" ${d.entityId === cc.id ? 'selected' : ''}>${escHtml(cc.code)} — ${escHtml(cc.name)} (${isAr ? 'موقع / مركز تكلفة' : 'Site / CC'})</option>`).join('')}
                    </select>
                  </div>
                  <div>
@@ -5729,16 +6149,39 @@ ${insights.map((ins) => `${ins.icon} **${ins.title}:** ${ins.detail}`).join('\n'
          </div>
          <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(360px,1fr));gap:14px;align-items:start;">
            <div class="aw-card" style="padding:18px;display:grid;gap:10px;">
-             <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;">
-               <select id="stk-type" class="aw-input" onchange="updateRegDraftField('type', this.value)">
-                 <option value="IN" ${d.type === 'IN' ? 'selected' : ''}>${isAr ? 'إذن إضافة مخزنية (+)' : 'Stock In (+)'}</option>
-                 <option value="OUT" ${d.type === 'OUT' ? 'selected' : ''}>${isAr ? 'إذن صرف مخزني (-)' : 'Stock Out (-)'}</option>
-                 <option value="DEPT_RETURN" ${d.type === 'DEPT_RETURN' ? 'selected' : ''}>${isAr ? 'مرتجع من الأقسام (+)' : 'Dept Return (+)'}</option>
-               </select>
-               <input id="stk-date" type="date" class="aw-input" value="${escHtml(d.date || new Date().toISOString().slice(0, 10))}" onchange="updateRegDraftField('date', this.value)" />
-               <select id="stk-wh" class="aw-input" onchange="updateRegDraftField('warehouseId', this.value)">
-                 ${AWADENO.warehouses.map((w) => `<option value="${w.id}" ${d.warehouseId === w.id ? 'selected' : ''}>${w.code} — ${escHtml(w.name)}</option>`).join('')}
-               </select>
+             <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:8px;">
+               <div>
+                 <label style="display:block;font-size:0.78rem;margin-bottom:4px;">${isAr ? 'نوع الإذن / الحركة المخزنية:' : 'Voucher / Movement Type:'}</label>
+                 <select id="stk-type" class="aw-input" onchange="updateRegDraftField('type', this.value)">
+                   <option value="IN" ${d.type === 'IN' ? 'selected' : ''}>${isAr ? 'إذن إضافة مخزنية (+)' : 'Stock In (+)'}</option>
+                   <option value="OUT" ${d.type === 'OUT' ? 'selected' : ''}>${isAr ? 'إذن صرف مخزني (-)' : 'Stock Out (-)'}</option>
+                   <option value="DEPT_RETURN" ${d.type === 'DEPT_RETURN' ? 'selected' : ''}>${isAr ? 'مرتجع مخزني / من الأقسام (+)' : 'Stock / Dept Return (+)'}</option>
+                   <option value="PURCHASE" ${d.type === 'PURCHASE' ? 'selected' : ''}>${isAr ? 'مشتريات (+)' : 'Purchase (+)'}</option>
+                   <option value="PURCHASE_RETURN" ${d.type === 'PURCHASE_RETURN' ? 'selected' : ''}>${isAr ? 'مردود مشتريات (-)' : 'Purchase Return (-)'}</option>
+                   <option value="SALE" ${d.type === 'SALE' ? 'selected' : ''}>${isAr ? 'مبيعات (-)' : 'Sales (-)'}</option>
+                   <option value="SALES_RETURN" ${d.type === 'SALES_RETURN' ? 'selected' : ''}>${isAr ? 'مردود مبيعات (+)' : 'Sales Return (+)'}</option>
+                 </select>
+               </div>
+               <div>
+                 <label style="display:block;font-size:0.78rem;margin-bottom:4px;">${isAr ? 'التاريخ:' : 'Date:'}</label>
+                 <input id="stk-date" type="date" class="aw-input" value="${escHtml(d.date || new Date().toISOString().slice(0, 10))}" onchange="updateRegDraftField('date', this.value)" />
+               </div>
+               <div>
+                 <label style="display:block;font-size:0.78rem;margin-bottom:4px;">${isAr ? 'المخزن:' : 'Warehouse:'}</label>
+                 <select id="stk-wh" class="aw-input" onchange="updateRegDraftField('warehouseId', this.value)">
+                   ${AWADENO.warehouses.map((w) => `<option value="${w.id}" ${d.warehouseId === w.id ? 'selected' : ''}>${w.code} — ${escHtml(w.name)}</option>`).join('')}
+                 </select>
+               </div>
+               <div>
+                 <label style="display:block;font-size:0.78rem;margin-bottom:4px;">${isAr ? 'الجهة (عميل / مورد / قسم / موقع):' : 'Entity (Customer / Supplier / Dept / Site):'}</label>
+                 <select id="stk-partner" class="aw-input" onchange="updateRegDraftField('entityId', this.value)">
+                   <option value="">${isAr ? '— اختر الجهة (عميل / مورد / قسم / موقع) —' : '— Select Entity (Optional) —'}</option>
+                   ${AWADENO.entities.map((p) => `<option value="${p.id}" ${d.entityId === p.id ? 'selected' : ''}>${escHtml(p.code)} — ${escHtml(p.name)} (${p.type === 'CUSTOMER' ? (isAr ? 'عميل' : 'Customer') : (isAr ? 'مورد' : 'Supplier')})</option>`).join('')}
+                   ${(AWADENO.departments || []).map((dp) => `<option value="${dp.id}" ${d.entityId === dp.id ? 'selected' : ''}>${escHtml(dp.code)} — ${escHtml(dp.name)} (${isAr ? 'قسم' : 'Dept'})</option>`).join('')}
+                   ${AWADENO.warehouses.map((w) => `<option value="${w.id}" ${d.entityId === w.id ? 'selected' : ''}>${escHtml(w.code)} — ${escHtml(w.name)} (${isAr ? 'مخزن / موقع' : 'Site / Warehouse'})</option>`).join('')}
+                   ${(AWADENO.costCenters || []).map((cc) => `<option value="${cc.id}" ${d.entityId === cc.id ? 'selected' : ''}>${escHtml(cc.code)} — ${escHtml(cc.name)} (${isAr ? 'موقع / مركز تكلفة' : 'Site / Cost Center'})</option>`).join('')}
+                 </select>
+               </div>
              </div>
 
              ${renderMultiLinesEditorTable(d.lines, isAr, false)}
@@ -5918,6 +6361,16 @@ ${insights.map((ins) => `${ins.icon} **${ins.title}:** ${ins.detail}`).join('\n'
            <input id="itm-code" class="aw-input" placeholder="${isAr ? 'كود الصنف' : 'Code'}" />
            <input id="itm-name" class="aw-input" placeholder="${isAr ? 'اسم الصنف' : 'Name'}" />
            <input id="itm-unit" class="aw-input" value="قطعة" placeholder="${isAr ? 'الوحدة' : 'Unit'}" />
+           <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
+             <div>
+               <label style="display:block;font-size:0.78rem;margin-bottom:4px;">${isAr ? 'الرصيد الافتتاحي (اختياري):' : 'Opening Qty (Optional):'}</label>
+               <input id="itm-open-qty" type="number" step="0.01" class="aw-input" placeholder="${isAr ? '0 (اختياري)' : '0 (Optional)'}" />
+             </div>
+             <div>
+               <label style="display:block;font-size:0.78rem;margin-bottom:4px;">${isAr ? 'تكلفة الوحدة الافتتاحية (اختياري):' : 'Opening Unit Cost (Optional):'}</label>
+               <input id="itm-open-cost" type="number" step="0.01" class="aw-input" placeholder="${isAr ? '0.00 (اختياري)' : '0.00 (Optional)'}" />
+             </div>
+           </div>
            <div>
              <label style="display:block;font-size:0.78rem;margin-bottom:4px;">${isAr ? 'ربط بمخزن (اختياري):' : 'Link to Warehouse (Optional):'}</label>
              <select id="itm-wh" class="aw-input">
@@ -6214,12 +6667,13 @@ ${insights.map((ins) => `${ins.icon} **${ins.title}:** ${ins.detail}`).join('\n'
      // Dr Inventory (1104) = Total Manufacturing Cost
      // Cr Inventory Raw Materials (1104) = rawMaterialsTotalCost
      // Cr General/Admin or Direct Labor/Overhead (5103) = laborTotal + overheadTotal
+     const mfgInvAcc = resolveWarehouseInventoryAccount(whId);
      const jeLines = [];
      if (totalManufacturingCost > 0) {
-       jeLines.push({ accountCode: '1104', debit: totalManufacturingCost, credit: 0, memo: `تكلفة إنتاج تام ${woNo}` });
+       jeLines.push({ accountCode: mfgInvAcc, debit: totalManufacturingCost, credit: 0, memo: `تكلفة إنتاج تام ${woNo}` });
      }
      if (rawMaterialsTotalCost > 0) {
-       jeLines.push({ accountCode: '1104', debit: 0, credit: rawMaterialsTotalCost, memo: `منصرف خامات تصنيع ${woNo}` });
+       jeLines.push({ accountCode: mfgInvAcc, debit: 0, credit: rawMaterialsTotalCost, memo: `منصرف خامات تصنيع ${woNo}` });
      }
      const convCost = Number((laborTotal + overheadTotal).toFixed(2));
      if (convCost > 0) {
@@ -7552,6 +8006,10 @@ ${insights.map((ins) => `${ins.icon} **${ins.title}:** ${ins.detail}`).join('\n'
    }
 
    function renderApp() {
+     const _rebuildNoticeToClear = AWADENO._postCodingRebuildNotice; if (_rebuildNoticeToClear) { setTimeout(() => { AWADENO._postCodingRebuildNotice = ''; }, 150); }
+     if (AWADENO.regPage && AWADENO.regPage.active && typeof window.refreshRegLivePreview === 'function') {
+       setTimeout(() => { try { window.refreshRegLivePreview(); } catch (_) {} }, 0);
+     }
      const root = $('app') || document.body;
      const isRtl = AWADENO.lang === 'ar';
      document.documentElement.dir = isRtl ? 'rtl' : 'ltr';
@@ -8182,6 +8640,16 @@ ${insights.map((ins) => `${ins.icon} **${ins.title}:** ${ins.detail}`).join('\n'
              <input id="edit-itm-code" class="aw-input" value="${escHtml(it.code)}" placeholder="${isAr ? 'كود الصنف' : 'Code'}" />
              <input id="edit-itm-name" class="aw-input" value="${escHtml(it.name)}" placeholder="${isAr ? 'اسم الصنف' : 'Name'}" />
              <input id="edit-itm-unit" class="aw-input" value="${escHtml(it.unit || 'قطعة')}" placeholder="${isAr ? 'الوحدة' : 'Unit'}" />
+             <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
+               <div>
+                 <label style="display:block;font-size:0.78rem;margin-bottom:4px;">${isAr ? 'الرصيد الافتتاحي (اختياري):' : 'Opening Qty:'}</label>
+                 <input id="edit-itm-open-qty" type="number" step="0.01" class="aw-input" value="${escHtml(it.openingQty ?? '')}" placeholder="0" />
+               </div>
+               <div>
+                 <label style="display:block;font-size:0.78rem;margin-bottom:4px;">${isAr ? 'تكلفة الوحدة الافتتاحية:' : 'Opening Cost:'}</label>
+                 <input id="edit-itm-open-cost" type="number" step="0.01" class="aw-input" value="${escHtml(it.initialCost ?? '')}" placeholder="0.00" />
+               </div>
+             </div>
              <div>
                <label style="display:block;font-size:0.78rem;margin-bottom:4px;">${isAr ? 'ربط بمخزن (اختياري):' : 'Link to Warehouse (Optional):'}</label>
                <select id="edit-itm-wh" class="aw-input">
@@ -8210,6 +8678,8 @@ ${insights.map((ins) => `${ins.icon} **${ins.title}:** ${ins.detail}`).join('\n'
        code,
        name,
        unit: String($('edit-itm-unit').value || '').trim() || 'قطعة',
+       openingQty: Number($('edit-itm-open-qty')?.value || 0),
+       initialCost: Number($('edit-itm-open-cost')?.value || 0),
        warehouseId: $('edit-itm-wh')?.value || ''
      };
      persistAllData();
