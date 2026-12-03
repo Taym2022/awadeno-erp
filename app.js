@@ -118,7 +118,11 @@ app
        itemId: '',
        warehouseId: 'ALL',
        fromDate: '',
-       toDate: ''
+       toDate: '',
+       showItemCode: true,
+       showItemName: true,
+       showWhCode: true,
+       showWhName: true
      },
      stagnantFilters: {
        days: 60,
@@ -156,9 +160,9 @@ app
      { id: 'ai_copilot', icon: '🤖', ar: 'المساعد الذكي وتحليلات AI', en: 'AI Copilot & Predictive Analytics' },
      { id: 'accounts', icon: '📒', ar: 'الحسابات والقيود والقوائم', en: 'GL, Journals & Statements' },
      { id: 'treasury', icon: '🏦', ar: 'الخزينة والبنوك (السندات)', en: 'Cash & Banking Vouchers' },
-     { id: 'sales', icon: '🧾', ar: 'دورة المبيعات', en: 'Sales Cycle' },
-     { id: 'purchases', icon: '🛍️', ar: 'دورة المشتريات', en: 'Purchases Cycle' },
-     { id: 'inventory', icon: '📦', ar: 'الدورة المخزنية والمخازن', en: 'Inventory Cycle & Warehouses' },
+     { id: 'sales', icon: '🧾', ar: 'المبيعات', en: 'Sales' },
+     { id: 'purchases', icon: '🛍️', ar: 'المشتريات', en: 'Purchases' },
+     { id: 'inventory', icon: '📦', ar: 'المخازن', en: 'Inventory & Warehouses' },
      { id: 'partners', icon: '🤝', ar: 'العملاء والموردون', en: 'Partners Directory' },
      { id: 'tax', icon: '🏛️', ar: 'الضرائب والفوترة', en: 'Tax & VAT Reconciliation' },
      { id: 'manufacturing', icon: '🏭', ar: 'نظام التصنيع والإنتاج', en: 'Manufacturing & BOM' },
@@ -166,7 +170,7 @@ app
      { id: 'pharmacies', icon: '💊', ar: 'نظام الصيدليات', en: 'Pharmacies & Dispensary' },
      { id: 'shops', icon: '🏪', ar: 'نظام المحلات التجارية', en: 'Retail Shops' },
      { id: 'malls', icon: '🏬', ar: 'نظام المعارض والمولات التجارية', en: 'Exhibitions & Commercial Malls' },
-     { id: 'reports', icon: '📈', ar: 'مركز التقارير الشامل', en: 'Comprehensive Reports Center' },
+     { id: 'reports', icon: '📈', ar: 'التقارير', en: 'Reports' },
      { id: 'cost_centers', icon: '🎯', ar: 'مراكز التكلفة والأقسام', en: 'Cost Centers & Depts' },
      { id: 'settings', icon: '⚙️', ar: 'إعدادات النظام والنسخ', en: 'Settings & Backup' },
      { id: 'logo_studio', icon: '🎨', ar: 'استوديو لوجو البرنامج', en: 'Program Logo Studio' }
@@ -279,6 +283,30 @@ app
      return `${acc.code} - ${AWADENO.lang === 'ar' ? acc.name_ar : acc.name_en}`;
    }
    
+   
+   function detectAccountCurrency(accountCode) {
+     const raw = String(accountCode || '').trim();
+     const acc = AWADENO.accounts.find((a) => String(a.code) === raw);
+     const text = `${raw} ${acc?.name_ar || ''} ${acc?.name_en || ''}`.toLowerCase();
+     if (/دولار|usd|\$/.test(text)) return 'USD';
+     if (/يورو|eur|€/.test(text)) return 'EUR';
+     if (/ريال|sar/.test(text)) return 'SAR';
+     if (/جنيه إسترليني|gbp|£/.test(text)) return 'GBP';
+     return 'EGP';
+   }
+
+   function getFxConversionInfo(d, accountCodes = []) {
+     let detected = 'EGP';
+     for (const c of accountCodes) {
+       const cur = detectAccountCurrency(c);
+       if (cur !== 'EGP') { detected = cur; break; }
+     }
+     const currency = (d.currency && d.currency !== 'EGP') ? d.currency : detected;
+     const isForeign = currency !== 'EGP';
+     const rate = isForeign ? Math.max(0.0001, Number(d.fxRate || 0)) : 1;
+     return { currency, isForeign, rate };
+   }
+
    function isCashAccount(code) {
      const acc = AWADENO.accounts.find((a) => String(a.code) === String(code));
      if (!acc) return false;
@@ -463,6 +491,10 @@ app
    }
    
    window.exportToExcelSheet = function (filePrefix, sheetTitle, headers, rows) {
+     if (!hasActionPermission('export') && !hasActionPermission('report_export_print')) {
+       alert(AWADENO.lang === 'ar' ? '⛔ لا تملك صلاحية تصدير التقارير إلى Excel.' : '⛔ Permission denied to export reports to Excel.');
+       return;
+     }
      if (!Array.isArray(headers) || !Array.isArray(rows)) return;
      const isRtl = AWADENO.lang !== 'en';
      const safeSheetName = String(sheetTitle || 'AWADENO_Export').replace(/[\\/?*[\]:]/g, '_').slice(0, 31);
@@ -908,6 +940,16 @@ app
    window.pullSnapshotFromSupabase = async function (showAlert = false) {
      if (!supabaseClient || typeof supabaseClient.from !== 'function') return;
      try {
+       // On automatic background startup pull, never overwrite existing local data unless explicitly requested by user
+       const hasLocalRecords = (AWADENO.transactions && AWADENO.transactions.length > 0)
+         || (AWADENO.journalEntries && AWADENO.journalEntries.length > 0)
+         || (AWADENO.cashVouchers && AWADENO.cashVouchers.length > 0)
+         || (AWADENO.items && AWADENO.items.length > 0)
+         || (AWADENO.entities && AWADENO.entities.length > 0);
+       if (!showAlert && hasLocalRecords) {
+         AWADENO.syncStatus.state = 'LOCAL_PROTECTED';
+         return;
+       }
        const { data, error } = await supabaseClient
          .from('awadeno_erp_state')
          .select('payload')
@@ -915,6 +957,12 @@ app
          .maybeSingle();
        if (!error && data?.payload) {
          const p = data.payload;
+         const remoteHasData = (Array.isArray(p.transactions) && p.transactions.length > 0)
+           || (Array.isArray(p.journalEntries) && p.journalEntries.length > 0)
+           || (Array.isArray(p.cashVouchers) && p.cashVouchers.length > 0)
+           || (Array.isArray(p.items) && p.items.length > 0);
+         if (!showAlert && !remoteHasData) return;
+
          if (Array.isArray(p.accounts) && p.accounts.length) AWADENO.accounts = p.accounts;
          if (Array.isArray(p.journalEntries)) AWADENO.journalEntries = p.journalEntries;
          if (Array.isArray(p.cashVouchers)) AWADENO.cashVouchers = p.cashVouchers;
@@ -1488,6 +1536,26 @@ app
      }
 
      const totalAmount = Number(cleanVchLines.reduce((s, l) => s + l.amount, 0).toFixed(2));
+
+     // Guardrail: prevent cash payment when treasury/cash balance is 0 or insufficient
+     const profForCashGuard = getCurrentUserProfile();
+     const enforceZeroCashGuard = profForCashGuard ? (profForCashGuard.actions?.prevent_zero_cash_out !== false) : true;
+     if (enforceZeroCashGuard && type === 'CASH_PAYMENT') {
+       const allBals = getAllAccountBalances();
+       let availCash = Number(allBals[treasuryAccount]?.netBalance || 0);
+       if (isEdit) {
+         const oldV = AWADENO.cashVouchers.find((v) => v.id === id);
+         if (oldV && oldV.type === 'CASH_PAYMENT' && String(oldV.treasuryAccount) === String(treasuryAccount)) {
+           availCash += Number(oldV.amount || 0);
+         }
+       }
+       if (availCash <= 0 || totalAmount > availCash + 0.01) {
+         alert(AWADENO.lang === 'ar'
+           ? `⛔ تم إيقاف سند الصرف: رصيد الخزينة/البنك (${getAccountName(treasuryAccount)}) = ${fmtNum(Math.max(0, availCash), 2)} EGP ولا يكفي لصرف مبلغ ${fmtNum(totalAmount, 2)} EGP.`
+           : `⛔ Blocked: Treasury/Cash balance (${getAccountName(treasuryAccount)}) is ${fmtNum(Math.max(0, availCash), 2)} EGP, insufficient for ${fmtNum(totalAmount, 2)} EGP.`);
+         return false;
+       }
+     }
      const primaryContra = cleanVchLines[0].contraAccount;
 
      const existingIndex = AWADENO.cashVouchers.findIndex((v) => v.id === id);
@@ -1855,6 +1923,34 @@ app
        alert(AWADENO.lang === 'ar' ? 'يرجى إدخال صنف واحد على الأقل بكمية أكبر من صفر.' : 'Please enter at least one item with qty > 0.');
        return false;
      }
+
+     // Guardrail: prevent issuing or selling from warehouse when stock balance is 0 or insufficient
+     const profForStockGuard = getCurrentUserProfile();
+     const enforceZeroStockGuard = profForStockGuard ? (profForStockGuard.actions?.prevent_zero_stock_out !== false) : true;
+     if (enforceZeroStockGuard && meta.effect < 0) {
+       const { itemSummary: snapItems, warehouseItemSummary: snapWh } = computeStockSnapshot();
+       const prevTxLines = txData.id
+         ? AWADENO.transactions.filter((x) => x.id === txData.id || x.parentDocId === txData.id)
+         : [];
+       for (const ln of cleanLines) {
+         const whKey = `${warehouseId}::${ln.itemId}`;
+         let availWhQty = Number(snapWh[whKey]?.qty ?? snapItems[ln.itemId]?.qty ?? 0);
+         if (prevTxLines.length) {
+           const prevQty = prevTxLines
+             .filter((p) => p.itemId === ln.itemId && (p.warehouseId || warehouseId) === warehouseId)
+             .reduce((s, p) => s + Number(p.qty || 0), 0);
+           availWhQty += prevQty;
+         }
+         if (availWhQty <= 0 || ln.qty > availWhQty + 0.0001) {
+           const itObj = AWADENO.items.find((i) => i.id === ln.itemId);
+           const itName = itObj ? `${itObj.code} - ${itObj.name}` : ln.itemId;
+           alert(AWADENO.lang === 'ar'
+             ? `⛔ تم إيقاف الصرف/البيع: رصيد الصنف (${itName}) في المخزن المختار = ${fmtNum(Math.max(0, availWhQty), 2)} ولا يكفي لصرف كمية ${fmtNum(ln.qty, 2)}.`
+             : `⛔ Blocked: Stock balance for (${itName}) in selected warehouse is ${fmtNum(Math.max(0, availWhQty), 2)}, insufficient for ${fmtNum(ln.qty, 2)}.`);
+           return false;
+         }
+       }
+     }
      const subtotal = Number(cleanLines.reduce((s, l) => s + l.subtotal, 0).toFixed(2));
      const totalLineDiscount = Number(cleanLines.reduce((s, l) => s + l.discount, 0).toFixed(2));
      const headerDiscount = Number(txData.headerDiscount || 0);
@@ -2084,6 +2180,26 @@ app
       AI COPILOT & PREDICTIVE INTELLIGENCE ENGINE
       ========================================================= */
 
+   
+   const AI_KNOWLEDGE_STORAGE_KEY = 'awadeno_ai_learned_rules_v1';
+   if (!AWADENO.aiLearnedNotes) {
+     AWADENO.aiLearnedNotes = safeGetStorage(AI_KNOWLEDGE_STORAGE_KEY, []);
+   }
+
+   window.saveAiLearnedRule = function (noteText) {
+     const clean = String(noteText || '').trim();
+     if (!clean) return;
+     AWADENO.aiLearnedNotes.unshift({
+       id: uid('AI-MEM'),
+       text: clean,
+       createdAt: new Date().toLocaleString()
+     });
+     if (AWADENO.aiLearnedNotes.length > 50) {
+       AWADENO.aiLearnedNotes = AWADENO.aiLearnedNotes.slice(0, 50);
+     }
+     safeSetStorage(AI_KNOWLEDGE_STORAGE_KEY, AWADENO.aiLearnedNotes);
+   };
+
    function generateAiBusinessInsights() {
      const isAr = AWADENO.lang === 'ar';
      const todayStr = new Date().toISOString().slice(0, 10);
@@ -2213,23 +2329,69 @@ app
      const balances = getAllAccountBalances();
      const { itemSummary } = computeStockSnapshot();
      const { stagnantItems, fastestItems, slowestItems } = computeStagnantAndTurnoverReport({ daysThreshold: 45 });
+     const salesProfit = typeof computeItemsSalesAndProfitAnalytics === 'function' ? computeItemsSalesAndProfitAnalytics({}) : null;
+     const settlements = typeof computeInvoiceSettlements === 'function' ? computeInvoiceSettlements(todayStr) : null;
 
-     const cashTotal = (balances['1101']?.netBalance || 0) + (balances['1102']?.netBalance || 0);
+     // Teach / Continuous Learning command ("تعلم:" or "احفظ قاعدة:" or "learn:")
+     if (/^(تعلم|احفظ قاعدة|تذكر|learn)\s*[:：]/i.test(q)) {
+       const ruleTxt = q.replace(/^(تعلم|احفظ قاعدة|تذكر|learn)\s*[:：]\s*/i, '').trim();
+       window.saveAiLearnedRule(ruleTxt);
+       return isAr
+         ? `🧠 **تم حفظ المعلومة في ذاكرة الذكاء الاصطناعي المستمرة بنجاح!**
+• القاعدة المسجلة: **${ruleTxt}**
+• إجمالي القواعد والملاحظات المتعلمة في النظام الآن: **${AWADENO.aiLearnedNotes.length}**`
+         : `🧠 **Saved to AWADENO AI Continuous Memory!**
+• Rule: **${ruleTxt}**`;
+     }
+
+     const cashAccounts = AWADENO.accounts.filter((a) => isCashAccount(a.code));
+     const cashTotal = cashAccounts.reduce((s, a) => s + Number(balances[a.code]?.netBalance || 0), 0);
      const invTotal = Object.values(itemSummary).reduce((s, x) => s + x.totalCost, 0);
 
-     if (/ربح|خسارة|دخل|مبيعات|profit|income|sales|revenue/.test(lower)) {
+     if (/ضريب|قيمة مضافة|منبع|vat|tax|wht/.test(lower)) {
+       const vatOut = typeof getMatchingRoleAccountBalance === 'function' ? getMatchingRoleAccountBalance('VAT_OUT', ['2102']) : { balance: 0, accountLabel: '-' };
+       const vatIn = typeof getMatchingRoleAccountBalance === 'function' ? getMatchingRoleAccountBalance('VAT_IN', ['1105']) : { balance: 0, accountLabel: '-' };
+       const wht = typeof getMatchingRoleAccountBalance === 'function' ? getMatchingRoleAccountBalance('WHT', ['2103']) : { balance: 0, accountLabel: '-' };
        return isAr
-         ? `📊 **ملخص قائمة الدخل حتى تاريخه (${todayStr}):**
+         ? `🏛️ **الموقف الضريبي الشامل من شجرة الحسابات:**
+• ضريبة القيمة المضافة مخرجات (${vatOut.accountLabel}): **${fmtNum(vatOut.balance)} EGP**
+• ضريبة القيمة المضافة مدخلات (${vatIn.accountLabel}): **${fmtNum(vatIn.balance)} EGP**
+• صافي ضريبة القيمة المضافة المستحقة: **${fmtNum(vatOut.balance - vatIn.balance)} EGP**
+• ضريبة الخصم والتحصيل / منبع (${wht.accountLabel}): **${fmtNum(wht.balance)} EGP**`
+         : `🏛️ **Tax Position:** VAT Out: ${fmtNum(vatOut.balance)} | VAT In: ${fmtNum(vatIn.balance)} | Net VAT: ${fmtNum(vatOut.balance - vatIn.balance)} | WHT: ${fmtNum(wht.balance)}`;
+     }
+
+     if (/ربحية|هامش|اكثر ربح|أكثر ربح|اقل ربح|أقل ربح|profitability|margin/.test(lower) && salesProfit) {
+       const topP = salesProfit.mostProfitable.slice(0, 4).map((r, i) => `${i + 1}. **${r.item.name}** — مجمل الربح: **${fmtNum(r.grossProfit)} EGP** (هامش ${r.marginPct}%)`).join('\n') || '-';
+       const lowP = salesProfit.leastProfitable.slice(0, 4).map((r, i) => `${i + 1}. **${r.item.name}** — مجمل الربح: **${fmtNum(r.grossProfit)} EGP** (هامش ${r.marginPct}%)`).join('\n') || '-';
+       return isAr
+         ? `💎 **تحليل ربحية الأصناف في النظام:**
+**🏆 الأكثر ربحية:**
+${topP}
+
+**⚠️ الأقل ربحية:**
+${lowP}`
+         : `💎 **Item Profitability:**
+**Most Profitable:**
+${topP}
+
+**Least Profitable:**
+${lowP}`;
+     }
+
+     if (/ربح|خسارة|دخل|مبيعات|profit|income|sales|revenue/.test(lower)) {
+       const topQtyTxt = salesProfit ? salesProfit.topSalesQty.slice(0, 3).map((r) => `${r.item.name} (${fmtNum(r.soldQty, 0)} ${r.item.unit || ''})`).join('، ') : '-';
+       return isAr
+         ? `📊 **ملخص قائمة الدخل والمبيعات حتى تاريخه (${todayStr}):**
 • صافي المبيعات: **${fmtNum(pnl.netSales)} EGP**
 • تكلفة البضاعة المباعة (COGS): **${fmtNum(pnl.cogs)} EGP**
 • مجمل الربح: **${fmtNum(pnl.grossProfit)} EGP**
-• المصروفات التشغيلية: **${fmtNum(pnl.operatingExpenses)} EGP**
-• صافي الربح النهائي: **${fmtNum(pnl.netProfit)} EGP**`
-         : `📊 **Income Statement Summary (As of ${todayStr}):**
-• Net Sales: **${fmtNum(pnl.netSales)} EGP**
-• COGS: **${fmtNum(pnl.cogs)} EGP**
-• Gross Profit: **${fmtNum(pnl.grossProfit)} EGP**
-• Net Profit: **${fmtNum(pnl.netProfit)} EGP**`;
+• الإيرادات الأخرى: **${fmtNum(pnl.otherRevenues)} EGP**
+• المصروفات التشغيلية والإدارية: **${fmtNum(pnl.operatingExpenses)} EGP**
+• صافي الربح النهائي: **${fmtNum(pnl.netProfit)} EGP**
+• أعلى الأصناف مبيعاً بالكمية: **${topQtyTxt}**`
+         : `📊 **Income Statement Summary (${todayStr}):**
+• Net Sales: **${fmtNum(pnl.netSales)} EGP** | COGS: **${fmtNum(pnl.cogs)} EGP** | Gross Profit: **${fmtNum(pnl.grossProfit)} EGP** | Net Profit: **${fmtNum(pnl.netProfit)} EGP**`;
      }
 
      if (/راكد|رواكد|متوقف|stagnant|idle|dead/.test(lower)) {
@@ -2237,7 +2399,7 @@ app
          return isAr ? '✅ لا توجد أصناف راكدة متوقفة لأكثر من 45 يوماً حالياً.' : '✅ No stagnant items idle >45 days found.';
        }
        const frozen = stagnantItems.reduce((s, x) => s + x.stockValue, 0);
-       const top3 = stagnantItems.slice(0, 5).map((x, i) => `${i + 1}. **${x.item.name}** — رصيد: ${fmtNum(x.stockQty, 0)} | قيمة: ${fmtNum(x.stockValue)} EGP | متوقف منذ ${x.idleDays} يوم`).join('\n');
+       const top3 = stagnantItems.slice(0, 5).map((x, i) => `${i + 1}. **${x.item.name}** — رصيد: ${fmtNum(x.stockQty, 2)} ${x.item.unit || ''} | قيمة: ${fmtNum(x.stockValue)} EGP | متوقف منذ ${x.idleDays} يوم`).join('\n');
        return isAr
          ? `🧊 **تحليل رواكد المخازن (${stagnantItems.length} صنف بإجمالي ${fmtNum(frozen)} EGP):**
 ${top3}`
@@ -2246,14 +2408,14 @@ ${top3}`;
      }
 
      if (/دوران|اكثر|أكثر|اقل|أقل|حركة|turnover|fast|slow|top/.test(lower)) {
-       const topFast = fastestItems.slice(0, 3).map((x, i) => `${i + 1}. **${x.item.name}** (معدل دوران: ${x.turnoverRate}x | منصرف: ${fmtNum(x.outQty, 0)})`).join('\n') || '-';
-       const topSlow = slowestItems.slice(0, 3).map((x, i) => `${i + 1}. **${x.item.name}** (معدل دوران: ${x.turnoverRate}x | رصيد: ${fmtNum(x.stockQty, 0)})`).join('\n') || '-';
+       const topFast = fastestItems.slice(0, 3).map((x, i) => `${i + 1}. **${x.item.name}** (معدل دوران: ${x.turnoverRate}x | منصرف: ${fmtNum(x.outQty, 2)} ${x.item.unit || ''})`).join('\n') || '-';
+       const topSlow = slowestItems.slice(0, 3).map((x, i) => `${i + 1}. **${x.item.name}** (معدل دوران: ${x.turnoverRate}x | رصيد: ${fmtNum(x.stockQty, 2)} ${x.item.unit || ''})`).join('\n') || '-';
        return isAr
          ? `🔄 **تحليل معدل دوران الأصناف:**
-**الأكثر حركة ودوراناً:**
+**الأكثر حركة ودوراناً (سريع):**
 ${topFast}
 
-**الأقل حركة ودوراناً:**
+**الأقل حركة ودوراناً (بطيء):**
 ${topSlow}`
          : `🔄 **Inventory Turnover:**
 **Fastest:**
@@ -2263,35 +2425,59 @@ ${topFast}
 ${topSlow}`;
      }
 
-     if (/خزينة|نقدية|بنك|سيولة|cash|bank|liquidity|balance/.test(lower)) {
+     if (/تصنيع|انتاج|إنتاج|مستشف|صيدل|محلات|معارض|مول|قطاعات|manufacturing|hospital|pharmacy|shop|mall/.test(lower)) {
+       const bomsCnt = AWADENO.manufacturing?.boms?.length || 0;
+       const woCnt = AWADENO.manufacturing?.workOrders?.length || 0;
+       const hospCnt = AWADENO.sectors?.hospitals?.length || 0;
+       const pharmCnt = AWADENO.sectors?.pharmacies?.length || 0;
+       const shopCnt = AWADENO.sectors?.shops?.length || 0;
+       const mallCnt = AWADENO.sectors?.malls?.length || 0;
        return isAr
-         ? `🏦 **موقف السيولة والمركز المالي:**
-• الخزينة الرئيسية (1101): **${fmtNum(balances['1101']?.netBalance || 0)} EGP**
-• البنك (1102): **${fmtNum(balances['1102']?.netBalance || 0)} EGP**
-• إجمالي السيولة المتاحة: **${fmtNum(cashTotal)} EGP**
-• قيمة المخزون (IAS 2): **${fmtNum(invTotal)} EGP**
-• إجمالي الأصول: **${fmtNum(bs.totalAssets)} EGP**`
-         : `🏦 **Liquidity & Financial Position:**
-• Total Cash & Bank: **${fmtNum(cashTotal)} EGP**
-• Inventory Value: **${fmtNum(invTotal)} EGP**
-• Total Assets: **${fmtNum(bs.totalAssets)} EGP**`;
+         ? `🏭 **حالة أنظمة التصنيع والقطاعات المتخصصة في AWADENO ERP:**
+• نظام التصنيع والإنتاج: **${bomsCnt}** وصفة تصنيع (BOM) | **${woCnt}** أمر إنتاج منفذ
+• المستشفيات والعيادات: **${hospCnt}** سجل/حركة
+• الصيدليات: **${pharmCnt}** سجل/حركة
+• المحلات التجارية: **${shopCnt}** سجل/حركة
+• المعارض والمولات التجارية: **${mallCnt}** سجل/حركة
+• مراكز التكلفة والأقسام: **${AWADENO.costCenters?.length || 0}** مركز تكلفة | **${AWADENO.departments?.length || 0}** قسم`
+         : `🏭 **Manufacturing & Specialized Sectors:** BOMs: ${bomsCnt}, Work Orders: ${woCnt}, Hospitals: ${hospCnt}, Pharmacies: ${pharmCnt}, Shops: ${shopCnt}, Malls: ${mallCnt}`;
      }
 
-     // Comprehensive Executive Summary fallback
+     if (/خزينة|نقدية|بنك|سيولة|عملة|دولار|يورو|cash|bank|liquidity|balance/.test(lower)) {
+       const cashBreakdown = cashAccounts.map((a) => `• ${a.code} — ${isAr ? a.name_ar : a.name_en}: **${fmtNum(balances[a.code]?.netBalance || 0)} EGP**`).join('\n') || '• —';
+       return isAr
+         ? `🏦 **موقف الخزائن والبنوك والسيولة والمركز المالي:**
+${cashBreakdown}
+• إجمالي السيولة المتاحة: **${fmtNum(cashTotal)} EGP**
+• قيمة المخزون (IAS 2): **${fmtNum(invTotal)} EGP**
+• إجمالي الأصول: **${fmtNum(bs.totalAssets)} EGP** | إجمالي الالتزامات: **${fmtNum(bs.totalLiabilities)} EGP**`
+         : `🏦 **Liquidity & Financial Position:**
+${cashBreakdown}
+• Total Cash & Bank: **${fmtNum(cashTotal)} EGP** | Inventory: **${fmtNum(invTotal)} EGP** | Assets: **${fmtNum(bs.totalAssets)} EGP**`;
+     }
+
      const insights = generateAiBusinessInsights();
+     const learnedTxt = (AWADENO.aiLearnedNotes && AWADENO.aiLearnedNotes.length)
+       ? `\n\n🧠 **قواعد وملاحظات الإدارة المتعلمة (${AWADENO.aiLearnedNotes.length}):**\n` + AWADENO.aiLearnedNotes.slice(0, 3).map((n) => `• ${n.text}`).join('\n')
+       : '';
+
      return isAr
-       ? `🤖 **التقرير التنفيذي الذكي الشامل (AWADENO AI):**
-• السيولة النقدية: **${fmtNum(cashTotal)} EGP** | قيمة المخزون: **${fmtNum(invTotal)} EGP**
-• صافي المبيعات: **${fmtNum(pnl.netSales)} EGP** | صافي الربح: **${fmtNum(pnl.netProfit)} EGP**
-• عدد الأصناف الراكدة: **${stagnantItems.length}**
+       ? `🤖 **التحليل الشامل المستمر لكافة أقسام نظام AWADENO ERP:**
+• **المالية والحسابات:** إجمالي الحسابات المكوّدة **${AWADENO.accounts.length}** | القيود المرحلة **${AWADENO.journalEntries.length}** | صافي الربح **${fmtNum(pnl.netProfit)} EGP**
+• **الخزينة والبنوك:** إجمالي السيولة **${fmtNum(cashTotal)} EGP** | السندات النقدية **${AWADENO.cashVouchers.length}**
+• **المبيعات والمشتريات والمديونيات:** متبقي تحصيل العملاء **${fmtNum(settlements?.arSummary?.remaining || 0)} EGP** | متبقي سداد الموردين **${fmtNum(settlements?.apSummary?.remaining || 0)} EGP**
+• **المخازن والأصناف:** **${AWADENO.warehouses.length}** مخزن | **${AWADENO.items.length}** صنف بقيمة **${fmtNum(invTotal)} EGP** | رواكد **${stagnantItems.length}** صنف
+• **التصنيع والقطاعات:** **${AWADENO.manufacturing?.workOrders?.length || 0}** أمر إنتاج | **${AWADENO.costCenters?.length || 0}** مركز تكلفة
 
 **أهم توصيات الذكاء الاصطناعي الآن:**
-${insights.map((ins) => `${ins.icon} **${ins.title}:** ${ins.detail}`).join('\n')}`
-       : `🤖 **AWADENO AI Executive Summary:**
-• Cash: **${fmtNum(cashTotal)} EGP** | Inventory: **${fmtNum(invTotal)} EGP**
-• Net Sales: **${fmtNum(pnl.netSales)} EGP** | Net Profit: **${fmtNum(pnl.netProfit)} EGP**
+${insights.map((ins) => `${ins.icon} **${ins.title}:** ${ins.detail}`).join('\n')}${learnedTxt}
 
-**Key AI Recommendations:**
+💡 *يمكنك تدريب المساعد باستمرار بكتابة: \`تعلم: [اكتب أي قاعدة أو ملاحظة محاسبية أو مخزنية]\`*`
+       : `🤖 **AWADENO AI Full System Intelligence:**
+• Accounts: **${AWADENO.accounts.length}** | Journals: **${AWADENO.journalEntries.length}** | Net Profit: **${fmtNum(pnl.netProfit)} EGP**
+• Cash & Bank: **${fmtNum(cashTotal)} EGP** | Inventory: **${fmtNum(invTotal)} EGP**
+
+**Recommendations:**
 ${insights.map((ins) => `${ins.icon} **${ins.title}:** ${ins.detail}`).join('\n')}`;
    }
 
@@ -2314,9 +2500,12 @@ ${insights.map((ins) => `${ins.icon} **${ins.title}:** ${ins.detail}`).join('\n'
      const quickPrompts = isAr
        ? [
            'ما هو ملخص الأرباح والخسائر والمبيعات حتى اليوم؟',
+           'ما هي الأصناف الأكثر ربحية والأقل ربحية؟',
            'ما هي الأصناف الراكدة في المخازن وقيمتها المجمدة؟',
            'اعرض أكثر الأصناف وأقل الأصناف معدل دوران',
-           'ما هو موقف السيولة النقدية والمركز المالي؟'
+           'ما هو الموقف الضريبي (القيمة المضافة والمنبع)؟',
+           'ما هو موقف الخزائن والعملات والسيولة النقدية؟',
+           'أعطني حالة التصنيع والقطاعات ومراكز التكلفة'
          ]
        : [
            'Show Profit & Loss and Sales summary as of today',
@@ -2562,6 +2751,15 @@ ${insights.map((ins) => `${ins.icon} **${ins.title}:** ${ins.detail}`).join('\n'
    if (!AWADENO.navHistory) AWADENO.navHistory = [];
 
    window.switchMainTab = function (tabId) {
+     try {
+       safeSetStorage(STORAGE_KEYS.accounts, AWADENO.accounts);
+       safeSetStorage(STORAGE_KEYS.entries, AWADENO.journalEntries);
+       safeSetStorage(STORAGE_KEYS.vouchers, AWADENO.cashVouchers);
+       safeSetStorage(STORAGE_KEYS.warehouses, AWADENO.warehouses);
+       safeSetStorage(STORAGE_KEYS.items, AWADENO.items);
+       safeSetStorage(STORAGE_KEYS.entities, AWADENO.entities);
+       safeSetStorage(STORAGE_KEYS.transactions, AWADENO.transactions);
+     } catch (_) {}
      const nextTab = String(tabId || 'dashboard');
      if (AWADENO.regPage && AWADENO.regPage.active) {
        AWADENO.regPage.active = false;
@@ -2701,6 +2899,7 @@ ${insights.map((ins) => `${ins.icon} **${ins.title}:** ${ins.detail}`).join('\n'
    }
    
    function renderAccountStatementView() {
+     const isAr = AWADENO.lang === 'ar';
      const { accountCode, fromDate, toDate } = AWADENO.statementFilters;
      const stmt = computeAccountStatement(accountCode, fromDate, toDate);
    
@@ -2708,7 +2907,10 @@ ${insights.map((ins) => `${ins.icon} **${ins.title}:** ${ins.detail}`).join('\n'
        <div class="aw-card" style="padding:18px;">
          <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:12px;">
            <h3 style="margin:0;">📑 ${AWADENO.lang === 'ar' ? 'تقرير كشف حساب تفصيلي' : 'Detailed Account Statement'}</h3>
-           <button type="button" class="aw-btn aw-btn-outline" onclick="exportStatementExcel()">📥 Excel</button>
+           <div style="display:flex;gap:6px;flex-wrap:wrap;">
+             <button type="button" class="aw-btn aw-btn-outline" onclick="exportStatementExcel()">📥 Excel</button>
+             <button type="button" class="aw-btn aw-btn-success" onclick="printActiveReportView('${isAr ? 'كشف حساب تفصيلي' : 'Account Statement'}')">🖨️ ${isAr ? 'طباعة' : 'Print'}</button>
+           </div>
          </div>
          <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:10px;margin-bottom:14px;align-items:end;">
            ${renderAccountSearchInput('stmt-acc-search', accountCode, AWADENO.lang === 'ar' ? 'ابحث بالكود أو الاسم:' : 'Search Code or Name:')}
@@ -2826,7 +3028,10 @@ ${insights.map((ins) => `${ins.icon} **${ins.title}:** ${ins.detail}`).join('\n'
              <h3 style="margin:0 0 4px 0;">⚖️ ${isAr ? 'ميزان المراجعة (Trial Balance)' : 'Trial Balance'}</h3>
              <span style="font-size:0.82rem;font-weight:700;color:${isBalanced ? '#10b981' : '#ef4444'};">${isBalanced ? (isAr ? '✅ متوازن' : '✅ Balanced') : (isAr ? '⚠️ غير متوازن' : '⚠️ Unbalanced')}</span>
            </div>
-           <button type="button" class="aw-btn aw-btn-outline" onclick="exportTrialBalanceExcel()">📥 Excel</button>
+           <div style="display:flex;gap:6px;flex-wrap:wrap;">
+             <button type="button" class="aw-btn aw-btn-outline" onclick="exportTrialBalanceExcel()">📥 Excel</button>
+             <button type="button" class="aw-btn aw-btn-success" onclick="printActiveReportView('${isAr ? 'ميزان المراجعة' : 'Trial Balance'}')">🖨️ ${isAr ? 'طباعة' : 'Print'}</button>
+           </div>
          </div>
          <table class="aw-table">
            <thead>
@@ -2895,6 +3100,7 @@ ${insights.map((ins) => `${ins.icon} **${ins.title}:** ${ins.detail}`).join('\n'
              <button type="button" class="aw-btn-sm ${isDetailed ? 'aw-btn-primary' : ''}" data-aw-inc-detail="DETAILED">📋 ${isAr ? 'تفصيلي' : 'Detailed'}</button>
              <button type="button" class="aw-btn-sm ${!isDetailed ? 'aw-btn-primary' : ''}" data-aw-inc-detail="SUMMARY">📑 ${isAr ? 'مختصر' : 'Summary'}</button>
              <button type="button" class="aw-btn aw-btn-outline" onclick="exportIncomeStatementExcel()">📥 Excel</button>
+             <button type="button" class="aw-btn aw-btn-success" onclick="printActiveReportView('${isAr ? 'قائمة الدخل' : 'Income Statement'}')">🖨️ ${isAr ? 'طباعة' : 'Print'}</button>
            </div>
          </div>
 
@@ -2962,6 +3168,21 @@ ${insights.map((ins) => `${ins.icon} **${ins.title}:** ${ins.detail}`).join('\n'
      `;
    }
    
+   
+   window.exportBalanceSheetExcel = function () {
+     const isAr = AWADENO.lang === 'ar';
+     const bs = computeBalanceSheet();
+     const rows = [
+       ...bs.assets.map((a) => [isAr ? 'الأصول' : 'Assets', a.code, isAr ? a.name_ar : a.name_en, a.balance]),
+       [isAr ? 'إجمالي الأصول' : 'Total Assets', '', '', bs.totalAssets],
+       ...bs.liabilities.map((l) => [isAr ? 'الالتزامات' : 'Liabilities', l.code, isAr ? l.name_ar : l.name_en, l.balance]),
+       ...bs.equity.map((e) => [isAr ? 'حقوق الملكية' : 'Equity', e.code, isAr ? e.name_ar : e.name_en, e.balance]),
+       [isAr ? 'صافي ربح الفترة' : 'Period Net Income', '', '', bs.netCurrentPeriodIncome],
+       [isAr ? 'إجمالي الالتزامات وحقوق الملكية' : 'Total Liabilities & Equity', '', '', bs.totalLiabAndEquity]
+     ];
+     window.exportToExcelSheet('Balance_Sheet', 'BalanceSheet', ['Section', 'Code', 'Account', 'Amount (EGP)'], rows);
+   };
+
    function renderBalanceSheetView() {
      const isAr = AWADENO.lang === 'ar';
      const bs = computeBalanceSheet();
@@ -2973,9 +3194,11 @@ ${insights.map((ins) => `${ins.icon} **${ins.title}:** ${ins.detail}`).join('\n'
        <div class="aw-card" style="padding:18px;">
          <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:12px;">
            <h2 style="margin:0;">🏛️ ${isAr ? 'قائمة المركز المالي' : 'Balance Sheet'}</h2>
-           <div style="display:flex;gap:8px;align-items:center;">
-             <button type="button" class="aw-btn-sm ${isDetailed ? 'aw-btn-primary' : ''}" data-aw-bs-detail="DETAILED">📋 ${isAr ? 'تفصيلي' : 'Detailed'}</button>
-             <button type="button" class="aw-btn-sm ${!isDetailed ? 'aw-btn-primary' : ''}" data-aw-bs-detail="SUMMARY">📑 ${isAr ? 'مختصر' : 'Summary'}</button>
+           <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+             <button type="button" class="aw-btn-sm ${isDetailed ? 'aw-btn-primary' : ''}" onclick="AWADENO.financialReportMode='DETAILED'; renderApp();">📋 ${isAr ? 'تفصيلي' : 'Detailed'}</button>
+             <button type="button" class="aw-btn-sm ${!isDetailed ? 'aw-btn-primary' : ''}" onclick="AWADENO.financialReportMode='SUMMARY'; renderApp();">📑 ${isAr ? 'مختصر' : 'Summary'}</button>
+             <button type="button" class="aw-btn aw-btn-outline" onclick="exportBalanceSheetExcel()">📥 Excel</button>
+             <button type="button" class="aw-btn aw-btn-success" onclick="printActiveReportView('${isAr ? 'قائمة المركز المالي' : 'Balance Sheet'}')">🖨️ ${isAr ? 'طباعة' : 'Print'}</button>
              <span style="font-weight:700;color:${bs.isBalanced ? '#10b981' : '#ef4444'};">${bs.isBalanced ? '✅ Balanced' : '⚠️ Unbalanced'}</span>
            </div>
          </div>
@@ -3195,7 +3418,7 @@ ${insights.map((ins) => `${ins.icon} **${ins.title}:** ${ins.detail}`).join('\n'
      return `
        <div class="aw-card" style="padding:18px;">
          <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:12px;">
-           <h2 style="margin:0;">${isSales ? (AWADENO.lang === 'ar' ? '🧾 دورة المبيعات' : '🧾 Sales Cycle') : (AWADENO.lang === 'ar' ? '🛍️ دورة المشتريات' : '🛍️ Purchases Cycle')}</h2>
+           <h2 style="margin:0;">${isSales ? (AWADENO.lang === 'ar' ? '🧾 المبيعات' : '🧾 Sales Cycle') : (AWADENO.lang === 'ar' ? '🛍️ المشتريات' : '🛍️ Purchases Cycle')}</h2>
            <button type="button" class="aw-btn aw-btn-primary" onclick="openCommercialModal('${domain}')">➕ ${AWADENO.lang === 'ar' ? 'تسجيل مستند' : 'New Doc'}</button>
          </div>
          <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:14px;">
@@ -3527,16 +3750,31 @@ function renderItemCardReportView() {
        AWADENO.itemCardFilters.itemId = AWADENO.items[0].id;
      }
      const f = AWADENO.itemCardFilters;
+     const showItemCode = f.showItemCode !== false;
+     const showItemName = f.showItemName !== false;
+     const showWhCode = f.showWhCode !== false;
+     const showWhName = f.showWhName !== false;
      const card = computeItemMovementCard(f);
+     const selectedWh = f.warehouseId === 'ALL' ? null : AWADENO.warehouses.find((w) => w.id === f.warehouseId);
+     const hasDateFilter = Boolean(f.fromDate || f.toDate);
+     const dateRangeLabel = hasDateFilter
+       ? `${isAr ? 'الفترة المحددة:' : 'Period:'} ${f.fromDate ? (isAr ? `من ${f.fromDate}` : `From ${f.fromDate}`) : ''} ${f.toDate ? (isAr ? `إلى ${f.toDate}` : `To ${f.toDate}`) : ''}`.trim()
+       : '';
 
      return `
-       <div class="aw-card" style="padding:18px;">
-         <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:12px;">
-           <h3 style="margin:0;">📋 ${isAr ? 'تقرير حركة صنف تفصيلي (كارت الصنف)' : 'Item Movement Card Report'}</h3>
-           <button type="button" class="aw-btn aw-btn-outline" onclick="exportItemCardExcel()">📥 Excel</button>
+       <div class="aw-card" style="padding:18px;border-top:4px solid var(--accent);">
+         <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:14px;padding-bottom:12px;border-bottom:1px solid var(--border);">
+           <div>
+             <h2 style="margin:0 0 4px 0;font-size:1.15rem;">📋 ${isAr ? 'تقرير حركة الصنف التفصيلي (كارت الصنف)' : 'Detailed Item Movement Card'}</h2>
+             <div style="font-size:0.8rem;opacity:0.78;">${isAr ? 'متابعة تفصيلية للوارد والمنصرف والأرصدة المتراكمة وقيمتها' : 'Detailed tracking of stock movements, balances & valuation'}</div>
+           </div>
+           <div style="display:flex;gap:6px;flex-wrap:wrap;">
+             <button type="button" class="aw-btn aw-btn-outline" onclick="exportItemCardExcel()">📥 Excel</button>
+             <button type="button" class="aw-btn aw-btn-success" onclick="printActiveReportView('${isAr ? 'تقرير حركة الصنف التفصيلي' : 'Item Movement Card'}')">🖨️ ${isAr ? 'طباعة' : 'Print'}</button>
+           </div>
          </div>
 
-         <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px;margin-bottom:14px;padding:12px;border-radius:10px;background:var(--bg-kpi);align-items:end;">
+         <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px;margin-bottom:10px;padding:12px;border-radius:10px;background:var(--bg-kpi);align-items:end;">
            <div>
              <label style="display:block;font-size:0.78rem;margin-bottom:4px;">${isAr ? 'ابحث واختر الصنف:' : 'Search & Select Item:'}</label>
              <input list="ic-items-datalist" class="aw-input" value="${escHtml((() => { const curIt = AWADENO.items.find(x => x.id === f.itemId); return curIt ? (curIt.code + ' - ' + curIt.name) : ''; })())}" placeholder="${isAr ? 'ابحث بكود الصنف أو اسمه...' : 'Search item...'}" onchange="const v=this.value.trim(); const found=AWADENO.items.find(x => (x.code + ' - ' + x.name) === v || (x.code + ' — ' + x.name) === v || x.code.toLowerCase() === v.toLowerCase() || x.name.includes(v)); if(found){AWADENO.itemCardFilters.itemId=found.id; renderApp();}" />
@@ -3559,25 +3797,62 @@ function renderItemCardReportView() {
              <label style="display:block;font-size:0.78rem;margin-bottom:4px;">${isAr ? 'إلى تاريخ (اختياري):' : 'To (Optional):'}</label>
              <input type="date" class="aw-input" value="${f.toDate || ''}" onchange="AWADENO.itemCardFilters.toDate=this.value; renderApp();" />
            </div>
-           ${(f.fromDate || f.toDate) ? `<button type="button" class="aw-btn aw-btn-outline" onclick="AWADENO.itemCardFilters.fromDate=''; AWADENO.itemCardFilters.toDate=''; renderApp();">🔄 ${isAr ? 'عرض جميع الحركات' : 'Show All'}</button>` : ''}
+           ${hasDateFilter ? `<button type="button" class="aw-btn aw-btn-outline" onclick="AWADENO.itemCardFilters.fromDate=''; AWADENO.itemCardFilters.toDate=''; renderApp();">🔄 ${isAr ? 'عرض جميع الحركات' : 'Show All'}</button>` : ''}
+         </div>
+
+         <div style="display:flex;gap:14px;flex-wrap:wrap;align-items:center;padding:8px 12px;margin-bottom:14px;border-radius:8px;border:1px solid var(--border);font-size:0.8rem;">
+           <strong style="color:var(--accent);">⚙️ ${isAr ? 'إظهار في التقرير:' : 'Show in Report:'}</strong>
+           <label><input type="checkbox" ${showItemCode ? 'checked' : ''} onchange="AWADENO.itemCardFilters.showItemCode=this.checked; renderApp();" /> ${isAr ? 'كود الصنف' : 'Item Code'}</label>
+           <label><input type="checkbox" ${showItemName ? 'checked' : ''} onchange="AWADENO.itemCardFilters.showItemName=this.checked; renderApp();" /> ${isAr ? 'اسم الصنف' : 'Item Name'}</label>
+           <label><input type="checkbox" ${showWhCode ? 'checked' : ''} onchange="AWADENO.itemCardFilters.showWhCode=this.checked; renderApp();" /> ${isAr ? 'كود المخزن' : 'Warehouse Code'}</label>
+           <label><input type="checkbox" ${showWhName ? 'checked' : ''} onchange="AWADENO.itemCardFilters.showWhName=this.checked; renderApp();" /> ${isAr ? 'اسم المخزن' : 'Warehouse Name'}</label>
          </div>
 
          ${!card ? `<p style="opacity:0.7;">${isAr ? 'يرجى تكويد صنف أولاً لعرض حركته.' : 'Please add an item first.'}</p>` : `
-           <div class="aw-kpi-grid" style="margin-bottom:14px;">
-             <div class="aw-kpi-card"><div class="aw-kpi-label">${isAr ? 'رصيد أول الفترة' : 'Opening Qty'}</div><div class="aw-kpi-val">${fmtNum(card.openingQty, 2)}</div></div>
-             <div class="aw-kpi-card"><div class="aw-kpi-label">${isAr ? 'إجمالي الوارد (+)' : 'Total In (+)'}</div><div class="aw-kpi-val" style="color:#10b981;">+${fmtNum(card.totalIn, 2)}</div></div>
-             <div class="aw-kpi-card"><div class="aw-kpi-label">${isAr ? 'إجمالي المنصرف (-)' : 'Total Out (-)'}</div><div class="aw-kpi-val" style="color:#ef4444;">-${fmtNum(card.totalOut, 2)}</div></div>
-             <div class="aw-kpi-card"><div class="aw-kpi-label">${isAr ? 'الرصيد الختامي' : 'Closing Qty'}</div><div class="aw-kpi-val" style="color:#0284c7;">${fmtNum(card.closingQty, 2)} (${fmtNum(card.closingValue)} EGP)</div></div>
+           <div style="display:flex;flex-wrap:wrap;gap:10px;margin-bottom:14px;padding:12px 14px;border-radius:10px;background:rgba(2,132,199,0.08);border:1px solid rgba(2,132,199,0.28);align-items:center;">
+             ${showItemCode ? `<span style="padding:4px 10px;border-radius:6px;background:var(--bg-card);border:1px solid var(--border);font-size:0.82rem;"><strong>${isAr ? 'كود الصنف:' : 'Item Code:'}</strong> ${escHtml(card.item.code)}</span>` : ''}
+             ${showItemName ? `<span style="padding:4px 10px;border-radius:6px;background:var(--bg-card);border:1px solid var(--border);font-size:0.82rem;"><strong>${isAr ? 'اسم الصنف:' : 'Item Name:'}</strong> ${escHtml(card.item.name)}</span>` : ''}
+             <span style="padding:4px 10px;border-radius:6px;background:var(--bg-card);border:1px solid var(--border);font-size:0.82rem;"><strong>${isAr ? 'الوحدة:' : 'Unit:'}</strong> ${escHtml(card.item.unit || (isAr ? 'وحدة' : 'Unit'))}</span>
+             ${selectedWh ? `
+               ${showWhCode ? `<span style="padding:4px 10px;border-radius:6px;background:var(--bg-card);border:1px solid var(--border);font-size:0.82rem;"><strong>${isAr ? 'كود المخزن:' : 'WH Code:'}</strong> ${escHtml(selectedWh.code)}</span>` : ''}
+               ${showWhName ? `<span style="padding:4px 10px;border-radius:6px;background:var(--bg-card);border:1px solid var(--border);font-size:0.82rem;"><strong>${isAr ? 'اسم المخزن:' : 'WH Name:'}</strong> ${escHtml(selectedWh.name)}</span>` : ''}
+             ` : `
+               ${(showWhCode || showWhName) ? `<span style="padding:4px 10px;border-radius:6px;background:var(--bg-card);border:1px solid var(--border);font-size:0.82rem;"><strong>${isAr ? 'المخزن:' : 'Warehouse:'}</strong> ${isAr ? 'جميع المخازن' : 'All Warehouses'}</span>` : ''}
+             `}
+             ${hasDateFilter ? `<span style="padding:4px 10px;border-radius:6px;background:rgba(16,185,129,0.14);color:#10b981;font-weight:700;font-size:0.82rem;">📅 ${escHtml(dateRangeLabel)}</span>` : ''}
            </div>
 
-           <div style="overflow-x:auto;">
+           <div class="aw-kpi-grid" style="margin-bottom:14px;">
+             <div class="aw-kpi-card">
+               <div class="aw-kpi-label">${isAr ? 'رصيد أول الفترة' : 'Opening Qty'}</div>
+               <div class="aw-kpi-val">${fmtNum(card.openingQty, 2)} <span style="font-size:0.82rem;opacity:0.85;">${escHtml(card.item.unit || (isAr ? 'وحدة' : 'Unit'))}</span></div>
+             </div>
+             <div class="aw-kpi-card">
+               <div class="aw-kpi-label">${isAr ? 'إجمالي الوارد (+)' : 'Total In (+)'}</div>
+               <div class="aw-kpi-val" style="color:#10b981;">+${fmtNum(card.totalIn, 2)} <span style="font-size:0.82rem;opacity:0.85;">${escHtml(card.item.unit || (isAr ? 'وحدة' : 'Unit'))}</span></div>
+             </div>
+             <div class="aw-kpi-card">
+               <div class="aw-kpi-label">${isAr ? 'إجمالي المنصرف (-)' : 'Total Out (-)'}</div>
+               <div class="aw-kpi-val" style="color:#ef4444;">-${fmtNum(card.totalOut, 2)} <span style="font-size:0.82rem;opacity:0.85;">${escHtml(card.item.unit || (isAr ? 'وحدة' : 'Unit'))}</span></div>
+             </div>
+             <div class="aw-kpi-card" style="border-inline-start:4px solid #0284c7;">
+               <div class="aw-kpi-label">${isAr ? `الرصيد الختامي (${card.item.unit || 'بالوحدة'})` : `Closing Qty (${card.item.unit || 'Unit'})`}</div>
+               <div class="aw-kpi-val" style="color:#0284c7;">${fmtNum(card.closingQty, 2)} <span style="font-size:0.86rem;font-weight:700;">${escHtml(card.item.unit || (isAr ? 'وحدة' : 'Unit'))}</span></div>
+             </div>
+             <div class="aw-kpi-card" style="border-inline-start:4px solid #10b981;">
+               <div class="aw-kpi-label">${isAr ? 'قيمة الرصيد الختامي (EGP)' : 'Closing Balance Value (EGP)'}</div>
+               <div class="aw-kpi-val" style="color:#10b981;">${fmtNum(card.closingValue, 2)} EGP</div>
+             </div>
+           </div>
+
+           <div style="overflow-x:auto;border:1px solid var(--border);border-radius:10px;">
              <table class="aw-table">
                <thead>
                  <tr>
                    <th>${isAr ? 'التاريخ' : 'Date'}</th>
                    <th>${isAr ? 'المستند' : 'Doc #'}</th>
                    <th>${isAr ? 'نوع الحركة' : 'Type'}</th>
-                   <th>${isAr ? 'المخزن' : 'Warehouse'}</th>
+                   ${(showWhCode || showWhName) ? `<th>${isAr ? 'المخزن' : 'Warehouse'}</th>` : ''}
                    <th>${isAr ? 'الجهة / البيان' : 'Partner / Notes'}</th>
                    <th>${isAr ? 'وارد (+)' : 'In (+)'}</th>
                    <th>${isAr ? 'منصرف (-)' : 'Out (-)'}</th>
@@ -3587,19 +3862,25 @@ function renderItemCardReportView() {
                </thead>
                <tbody>
                  ${card.rows.length === 0 ? `<tr><td colspan="9" style="text-align:center;opacity:0.7;">${isAr ? 'لا توجد حركات خلال الفترة المحددة' : 'No movements in range'}</td></tr>` :
-                   card.rows.map((r) => `
-                     <tr style="cursor:pointer;" title="${isAr ? 'اضغط لفتح تبويب الحركة والاطلاع عليها' : 'Click to open movement tab'}" onclick="if('${escHtml(r.docNo)}'!=='OPEN'){openMovementTabFromReport('${escHtml(r.id)}');}">
-                       <td>${escHtml(r.date)}</td>
-                       <td><strong>${escHtml(r.docNo)}</strong></td>
-                       <td>${escHtml(r.docLabel)}</td>
-                       <td>${escHtml(r.warehouseName)}</td>
-                       <td>${escHtml(r.partnerName)} ${r.notes ? `— ${escHtml(r.notes)}` : ''}</td>
-                       <td style="color:#10b981;font-weight:700;">${r.qtyIn > 0 ? fmtNum(r.qtyIn, 2) : '—'}</td>
-                       <td style="color:#ef4444;font-weight:700;">${r.qtyOut > 0 ? fmtNum(r.qtyOut, 2) : '—'}</td>
-                       <td style="font-weight:800;">${fmtNum(r.runningQty, 2)}</td>
-                       <td>${fmtNum(r.runningValue)}</td>
-                     </tr>
-                   `).join('')
+                   card.rows.map((r) => {
+                     const rowWh = AWADENO.warehouses.find((w) => w.id === r.warehouseId);
+                     const whDisplay = rowWh
+                       ? [showWhCode ? rowWh.code : '', showWhName ? rowWh.name : ''].filter(Boolean).join(' - ')
+                       : r.warehouseName;
+                     return `
+                       <tr style="cursor:pointer;" title="${isAr ? 'اضغط لفتح تبويب الحركة والاطلاع عليها' : 'Click to open movement tab'}" onclick="if('${escHtml(r.docNo)}'!=='OPEN'){openMovementTabFromReport('${escHtml(r.id)}');}">
+                         <td style="white-space:nowrap;">${escHtml(r.date)}</td>
+                         <td style="white-space:nowrap;"><strong>${escHtml(r.docNo)}</strong></td>
+                         <td>${escHtml(r.docLabel)}</td>
+                         ${(showWhCode || showWhName) ? `<td>${escHtml(whDisplay || '-')}</td>` : ''}
+                         <td>${escHtml(r.partnerName)} ${r.notes ? `— ${escHtml(r.notes)}` : ''}</td>
+                         <td style="color:#10b981;font-weight:700;white-space:nowrap;">${r.qtyIn > 0 ? `${fmtNum(r.qtyIn, 2)} ${escHtml(card.item.unit || '')}` : '—'}</td>
+                         <td style="color:#ef4444;font-weight:700;white-space:nowrap;">${r.qtyOut > 0 ? `${fmtNum(r.qtyOut, 2)} ${escHtml(card.item.unit || '')}` : '—'}</td>
+                         <td style="font-weight:800;color:#0284c7;white-space:nowrap;">${fmtNum(r.runningQty, 2)} <span style="font-size:0.75rem;opacity:0.8;">${escHtml(card.item.unit || '')}</span></td>
+                         <td style="font-weight:700;color:#10b981;white-space:nowrap;">${fmtNum(r.runningValue)} EGP</td>
+                       </tr>
+                     `;
+                   }).join('')
                  }
                </tbody>
              </table>
@@ -3789,6 +4070,7 @@ function renderItemCardReportView() {
              <button type="button" class="aw-btn-sm ${isDetailed ? 'aw-btn-primary' : ''}" data-aw-stk-detail="DETAILED">📋 ${isAr ? 'مخزني تفصيلي' : 'Detailed'}</button>
              <button type="button" class="aw-btn-sm ${!isDetailed ? 'aw-btn-primary' : ''}" data-aw-stk-detail="SUMMARY">📑 ${isAr ? 'مخزني مختصر' : 'Summary'}</button>
              <button type="button" class="aw-btn aw-btn-outline" onclick="exportComprehensiveStockExcel()">📥 Excel</button>
+             <button type="button" class="aw-btn aw-btn-success" onclick="printActiveReportView('${isAr ? 'تقرير المخازن الشامل' : 'Comprehensive Stock Report'}')">🖨️ ${isAr ? 'طباعة' : 'Print'}</button>
            </div>
          </div>
 
@@ -3825,9 +4107,26 @@ function renderItemCardReportView() {
          </div>
 
          <div class="aw-kpi-grid" style="margin-bottom:14px;">
-           <div class="aw-kpi-card"><div class="aw-kpi-label">${isAr ? 'عدد الحركات' : 'Transactions'}</div><div class="aw-kpi-val">${ledger.rows.length}</div></div>
-           <div class="aw-kpi-card"><div class="aw-kpi-label">${isAr ? 'إجمالي الوارد (كمية / قيمة)' : 'Total In'}</div><div class="aw-kpi-val" style="color:#10b981;">+${fmtNum(ledger.totalInQty, 2)} (${fmtNum(ledger.totalInVal)})</div></div>
-           <div class="aw-kpi-card"><div class="aw-kpi-label">${isAr ? 'إجمالي المنصرف (كمية / قيمة)' : 'Total Out'}</div><div class="aw-kpi-val" style="color:#ef4444;">-${fmtNum(ledger.totalOutQty, 2)} (${fmtNum(ledger.totalOutVal)})</div></div>
+           <div class="aw-kpi-card">
+             <div class="aw-kpi-label">${isAr ? 'عدد الحركات' : 'Transactions'}</div>
+             <div class="aw-kpi-val">${ledger.rows.length}</div>
+           </div>
+           <div class="aw-kpi-card" style="border-inline-start:4px solid #10b981;">
+             <div class="aw-kpi-label">${isAr ? 'إجمالي الوارد (كمية بالوحدة)' : 'Total In (Qty)'}</div>
+             <div class="aw-kpi-val" style="color:#10b981;">+${fmtNum(ledger.totalInQty, 2)} <span style="font-size:0.8rem;opacity:0.85;">${escHtml(f.itemId !== 'ALL' ? (AWADENO.items.find(x => x.id === f.itemId)?.unit || (isAr ? 'وحدة' : 'Unit')) : (isAr ? 'وحدة' : 'Units'))}</span></div>
+           </div>
+           <div class="aw-kpi-card" style="border-inline-start:4px solid #059669;">
+             <div class="aw-kpi-label">${isAr ? 'إجمالي قيمة الوارد (EGP)' : 'Total In Value (EGP)'}</div>
+             <div class="aw-kpi-val" style="color:#10b981;">${fmtNum(ledger.totalInVal, 2)} EGP</div>
+           </div>
+           <div class="aw-kpi-card" style="border-inline-start:4px solid #ef4444;">
+             <div class="aw-kpi-label">${isAr ? 'إجمالي المنصرف (كمية بالوحدة)' : 'Total Out (Qty)'}</div>
+             <div class="aw-kpi-val" style="color:#ef4444;">-${fmtNum(ledger.totalOutQty, 2)} <span style="font-size:0.8rem;opacity:0.85;">${escHtml(f.itemId !== 'ALL' ? (AWADENO.items.find(x => x.id === f.itemId)?.unit || (isAr ? 'وحدة' : 'Unit')) : (isAr ? 'وحدة' : 'Units'))}</span></div>
+           </div>
+           <div class="aw-kpi-card" style="border-inline-start:4px solid #dc2626;">
+             <div class="aw-kpi-label">${isAr ? 'إجمالي قيمة المنصرف (EGP)' : 'Total Out Value (EGP)'}</div>
+             <div class="aw-kpi-val" style="color:#ef4444;">${fmtNum(ledger.totalOutVal, 2)} EGP</div>
+           </div>
          </div>
 
          ${isDetailed ? `
@@ -3840,9 +4139,9 @@ function renderItemCardReportView() {
                    <th>${isAr ? 'نوع الحركة' : 'Type'}</th>
                    <th>${isAr ? 'المخزن' : 'Warehouse'}</th>
                    <th>${isAr ? 'الصنف' : 'Item'}</th>
-                   <th>${isAr ? 'الكمية' : 'Qty'}</th>
-                   <th>${isAr ? 'السعر' : 'Price'}</th>
-                   <th>${isAr ? 'الإجمالي' : 'Total'}</th>
+                   <th>${isAr ? 'الكمية والوحدة' : 'Qty & Unit'}</th>
+                   <th>${isAr ? 'سعر الوحدة' : 'Unit Price'}</th>
+                   <th>${isAr ? 'القيمة الإجمالية (EGP)' : 'Total Value (EGP)'}</th>
                    <th>${isAr ? 'تفاصيل بيان الحركة' : 'Movement Statement Details'}</th>
                  </tr>
                </thead>
@@ -3855,9 +4154,9 @@ function renderItemCardReportView() {
                        <td>${escHtml(r.docLabel)}</td>
                        <td>${escHtml(r.warehouseName)}</td>
                        <td>${escHtml(r.itemName)}</td>
-                       <td style="font-weight:700;color:${r.effect > 0 ? '#10b981' : (r.effect < 0 ? '#ef4444' : 'inherit')};">${r.effect > 0 ? '+' : (r.effect < 0 ? '-' : '')}${fmtNum(r.qty, 2)}</td>
-                       <td>${fmtNum(r.unitPrice)}</td>
-                       <td style="font-weight:700;">${fmtNum(r.totalValue)}</td>
+                       <td style="font-weight:700;white-space:nowrap;color:${r.effect > 0 ? '#10b981' : (r.effect < 0 ? '#ef4444' : 'inherit')};">${r.effect > 0 ? '+' : (r.effect < 0 ? '-' : '')}${fmtNum(r.qty, 2)} <span style="font-size:0.75rem;opacity:0.85;">${escHtml(AWADENO.items.find(x => x.id === r.itemId)?.unit || '')}</span></td>
+                       <td style="white-space:nowrap;">${fmtNum(r.unitPrice)}</td>
+                       <td style="font-weight:800;white-space:nowrap;color:#0284c7;">${fmtNum(r.totalValue)} EGP</td>
                        <td style="white-space:normal;min-width:220px;">${escHtml(r.statementDetail)}</td>
                      </tr>
                    `).join('')
@@ -3869,11 +4168,11 @@ function renderItemCardReportView() {
            <div style="overflow-x:auto;">
              <h4 style="margin:0 0 8px 0;">📑 ${isAr ? 'ملخص الأرصدة والتقييم المخزني المختصر' : 'Summary Stock Valuation'}</h4>
              <table class="aw-table">
-               <thead><tr><th>${isAr ? 'الكود' : 'Code'}</th><th>${isAr ? 'الصنف' : 'Item'}</th><th>${isAr ? 'الرصيد الحالي' : 'Current Qty'}</th><th>${isAr ? 'متوسط التكلفة' : 'Avg Cost'}</th><th>${isAr ? 'إجمالي القيمة' : 'Total Value'}</th></tr></thead>
+               <thead><tr><th>${isAr ? 'الكود' : 'Code'}</th><th>${isAr ? 'الصنف' : 'Item'}</th><th>${isAr ? 'الرصيد بالوحدة' : 'Qty & Unit'}</th><th>${isAr ? 'متوسط التكلفة' : 'Avg Cost'}</th><th>${isAr ? 'قيمة الرصيد (EGP)' : 'Balance Value (EGP)'}</th></tr></thead>
                <tbody>
                  ${AWADENO.items.map((it) => {
                    const s = itemSummary[it.id] || { qty: 0, avgCost: 0, totalCost: 0 };
-                   return `<tr><td><strong>${escHtml(it.code)}</strong></td><td>${escHtml(it.name)}</td><td>${fmtNum(s.qty, 2)}</td><td>${fmtNum(s.avgCost, 4)}</td><td style="font-weight:800;">${fmtNum(s.totalCost)} EGP</td></tr>`;
+                   return `<tr><td><strong>${escHtml(it.code)}</strong></td><td>${escHtml(it.name)}</td><td style="font-weight:700;color:#0284c7;">${fmtNum(s.qty, 2)} <span style="font-size:0.78rem;opacity:0.85;">${escHtml(it.unit || '')}</span></td><td>${fmtNum(s.avgCost, 4)}</td><td style="font-weight:800;color:#10b981;">${fmtNum(s.totalCost)} EGP</td></tr>`;
                  }).join('')}
                </tbody>
              </table>
@@ -4200,13 +4499,8 @@ function renderWarehouseReportsSection() {
      if (!AWADENO.subTabs.warehouseReportType) AWADENO.subTabs.warehouseReportType = 'all_stock';
      const wType = AWADENO.subTabs.warehouseReportType;
      return `
-       <div class="aw-card" style="padding:16px;margin-bottom:14px;">
-         <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;">
-           <div>
-             <h3 style="margin:0 0 3px 0;">📦 ${isAr ? 'تقارير المخازن والأصناف' : 'Warehouse & Inventory Reports'}</h3>
-             <p style="margin:0;opacity:0.75;font-size:0.82rem;">${isAr ? 'جميع تقارير المخازن في مكان واحد منظم بدون تكرار' : 'All inventory reports organized in one place'}</p>
-           </div>
-           <div style="display:flex;gap:6px;flex-wrap:wrap;">
+       <div class="aw-card" style="padding:12px 16px;margin-bottom:14px;">
+         <div style="display:flex;justify-content:flex-start;align-items:center;flex-wrap:wrap;gap:6px;">
              <button type="button" class="aw-btn-sm ${wType === 'all_stock' ? 'aw-btn-primary' : ''}" onclick="AWADENO.subTabs.warehouseReportType='all_stock'; renderApp();">📦 ${isAr ? 'تقرير المخازن الشامل' : 'Full Stock Ledger'}</button>
              <button type="button" class="aw-btn-sm ${wType === 'item_card' ? 'aw-btn-primary' : ''}" onclick="AWADENO.subTabs.warehouseReportType='item_card'; renderApp();">📋 ${isAr ? 'كشف حركة صنف' : 'Item Card'}</button>
              <button type="button" class="aw-btn-sm ${wType === 'sales_rank' ? 'aw-btn-primary' : ''}" onclick="AWADENO.subTabs.warehouseReportType='sales_rank'; renderApp();">📊 ${isAr ? 'أكثر وأقل مبيعات (كمية وقيمة)' : 'Sales Qty & Value'}</button>
@@ -4503,13 +4797,13 @@ function renderWarehouseReportsSection() {
              <p style="margin:0;opacity:0.75;font-size:0.82rem;">${isAr ? 'كشف حساب، ميزان المراجعة، قائمة الدخل، المركز المالي، والتدفقات النقدية' : 'Account statement, trial balance, income statement, balance sheet & cash flows'}</p>
            </div>
            <div style="display:flex;gap:6px;flex-wrap:wrap;">
-             <button type="button" class="aw-btn-sm ${fType === 'account_stmt' ? 'aw-btn-primary' : ''}" data-aw-fin-type="account_stmt">📑 ${isAr ? 'تقرير كشف حساب' : 'Account Statement'}</button>
-             <button type="button" class="aw-btn-sm ${fType === 'trial_balance' ? 'aw-btn-primary' : ''}" data-aw-fin-type="trial_balance">⚖️ ${isAr ? 'ميزان المراجعة' : 'Trial Balance'}</button>
-             <button type="button" class="aw-btn-sm ${fType === 'income' ? 'aw-btn-primary' : ''}" data-aw-fin-type="income">📊 ${isAr ? 'قائمة الدخل' : 'Income Statement'}</button>
-             <button type="button" class="aw-btn-sm ${fType === 'balance' ? 'aw-btn-primary' : ''}" data-aw-fin-type="balance">🏛️ ${isAr ? 'المركز المالي' : 'Balance Sheet'}</button>
-             <button type="button" class="aw-btn-sm ${fType === 'cashflow' ? 'aw-btn-primary' : ''}" data-aw-fin-type="cashflow">💸 ${isAr ? 'التدفقات النقدية' : 'Cash Flows'}</button>
-             <button type="button" class="aw-btn-sm ${fType === 'ar_aging' ? 'aw-btn-primary' : ''}" data-aw-fin-type="ar_aging">⏳ ${isAr ? 'أعمار الديون (المبيعات)' : 'AR Aging'}</button>
-             <button type="button" class="aw-btn-sm ${fType === 'ap_payables' ? 'aw-btn-primary' : ''}" data-aw-fin-type="ap_payables">🧾 ${isAr ? 'مستحقات فواتير المشتريات' : 'AP Invoices'}</button>
+             <button type="button" class="aw-btn-sm ${fType === 'account_stmt' ? 'aw-btn-primary' : ''}" onclick="AWADENO.subTabs.reports='financial_reports'; AWADENO.subTabs.financialReportType='account_stmt'; renderApp();">📑 ${isAr ? 'تقرير كشف حساب' : 'Account Statement'}</button>
+             <button type="button" class="aw-btn-sm ${fType === 'trial_balance' ? 'aw-btn-primary' : ''}" onclick="AWADENO.subTabs.reports='financial_reports'; AWADENO.subTabs.financialReportType='trial_balance'; renderApp();">⚖️ ${isAr ? 'ميزان المراجعة' : 'Trial Balance'}</button>
+             <button type="button" class="aw-btn-sm ${fType === 'income' ? 'aw-btn-primary' : ''}" onclick="AWADENO.subTabs.reports='financial_reports'; AWADENO.subTabs.financialReportType='income'; renderApp();">📊 ${isAr ? 'قائمة الدخل' : 'Income Statement'}</button>
+             <button type="button" class="aw-btn-sm ${fType === 'balance' ? 'aw-btn-primary' : ''}" onclick="AWADENO.subTabs.reports='financial_reports'; AWADENO.subTabs.financialReportType='balance'; renderApp();">🏛️ ${isAr ? 'المركز المالي' : 'Balance Sheet'}</button>
+             <button type="button" class="aw-btn-sm ${fType === 'cashflow' ? 'aw-btn-primary' : ''}" onclick="AWADENO.subTabs.reports='financial_reports'; AWADENO.subTabs.financialReportType='cashflow'; renderApp();">💸 ${isAr ? 'التدفقات النقدية' : 'Cash Flows'}</button>
+             <button type="button" class="aw-btn-sm ${fType === 'ar_aging' ? 'aw-btn-primary' : ''}" onclick="AWADENO.subTabs.reports='financial_reports'; AWADENO.subTabs.financialReportType='ar_aging'; renderApp();">⏳ ${isAr ? 'أعمار الديون (المبيعات)' : 'AR Aging'}</button>
+             <button type="button" class="aw-btn-sm ${fType === 'ap_payables' ? 'aw-btn-primary' : ''}" onclick="AWADENO.subTabs.reports='financial_reports'; AWADENO.subTabs.financialReportType='ap_payables'; renderApp();">🧾 ${isAr ? 'مستحقات فواتير المشتريات' : 'AP Invoices'}</button>
            </div>
          </div>
        </div>
@@ -4523,6 +4817,53 @@ function renderWarehouseReportsSection() {
      `;
    }
 
+   
+   window.printActiveReportView = function (reportTitle = '') {
+     if (!hasActionPermission('print') && !hasActionPermission('report_export_print')) {
+       alert(AWADENO.lang === 'ar' ? '⛔ لا تملك صلاحية طباعة التقارير.' : '⛔ Permission denied to print reports.');
+       return;
+     }
+     const isAr = AWADENO.lang === 'ar';
+     const mainEl = document.querySelector('.aw-main');
+     if (!mainEl) { window.print(); return; }
+     const win = window.open('', '_blank', 'width=1050,height=780');
+     if (!win) { window.print(); return; }
+     const titleTxt = reportTitle || (isAr ? 'تقرير نظام AWADENO ERP' : 'AWADENO ERP Report');
+     const logoHtml = (AWADENO.logoSettings?.showInPrint !== false)
+       ? `<img src="${escHtml(AWADENO.logoSettings?.src || DEFAULT_AWADENO_LOGO_SVG)}" style="height:48px;object-fit:contain;" />`
+       : '';
+     win.document.write(`<!DOCTYPE html>
+<html lang="${isAr ? 'ar' : 'en'}" dir="${isAr ? 'rtl' : 'ltr'}">
+<head>
+  <meta charset="UTF-8" />
+  <title>${escHtml(titleTxt)}</title>
+  <style>
+    body { font-family: 'Segoe UI', Tahoma, sans-serif; color: #0f172a; background: #fff; margin: 18px; }
+    .hdr { display:flex; justify-content:space-between; align-items:center; border-bottom:2px solid #0284c7; padding-bottom:10px; margin-bottom:14px; }
+    table { width:100%; border-collapse:collapse; margin-top:10px; font-size:12px; }
+    th, td { border:1px solid #cbd5e1; padding:6px 8px; text-align:${isAr ? 'right' : 'left'}; }
+    th { background:#f1f5f9; font-weight:700; }
+    .aw-kpi-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(160px,1fr)); gap:8px; margin-bottom:12px; }
+    .aw-kpi-card { border:1px solid #cbd5e1; border-radius:6px; padding:8px; }
+    button, input, select { display:none !important; }
+    @media print { body { margin: 8mm; } }
+  </style>
+</head>
+<body>
+  <div class="hdr">
+    <div>
+      <h2 style="margin:0;">${escHtml(titleTxt)}</h2>
+      <div style="font-size:12px;color:#475569;">${escHtml(AWADENO.logoSettings?.brandName || 'AWADENO ERP')} — ${new Date().toLocaleString()}</div>
+    </div>
+    ${logoHtml}
+  </div>
+  ${mainEl.innerHTML}
+  <script>window.onload = function(){ window.print(); };<\/script>
+</body>
+</html>`);
+     win.document.close();
+   };
+
    function renderUnifiedReportsHub() {
      const isAr = AWADENO.lang === 'ar';
      const sub = AWADENO.subTabs.reports || 'hub';
@@ -4530,21 +4871,20 @@ function renderWarehouseReportsSection() {
      const isStkDet = AWADENO.stockLedgerFilters.mode === 'DETAILED';
 
      return `
-       <div class="aw-card" style="padding:18px;margin-bottom:14px;">
-         <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:12px;">
-           <h2 style="margin:0;">📈 ${isAr ? 'مركز التقارير الشاملة' : 'Comprehensive Reports Center'}</h2>
-           <div style="display:flex;gap:6px;flex-wrap:wrap;">
-             <button type="button" class="aw-btn-sm ${isFinDet ? 'aw-btn-primary' : ''}" data-aw-fin-detail="DETAILED">📊 ${isAr ? 'مالي تفصيلي' : 'Financial Detailed'}</button>
-             <button type="button" class="aw-btn-sm ${!isFinDet ? 'aw-btn-primary' : ''}" data-aw-fin-detail="SUMMARY">📑 ${isAr ? 'مالي مختصر' : 'Financial Summary'}</button>
-             <button type="button" class="aw-btn-sm ${isStkDet ? 'aw-btn-primary' : ''}" data-aw-stk-detail="DETAILED">📦 ${isAr ? 'مخزني تفصيلي' : 'Stock Detailed'}</button>
-             <button type="button" class="aw-btn-sm ${!isStkDet ? 'aw-btn-primary' : ''}" data-aw-stk-detail="SUMMARY">🗂️ ${isAr ? 'مخزني مختصر' : 'Stock Summary'}</button>
+       <div class="aw-card" style="padding:14px 16px;margin-bottom:14px;">
+         <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">
+           <div style="display:flex;gap:8px;flex-wrap:wrap;">
+             <button type="button" class="aw-btn ${sub === 'hub' ? 'aw-btn-primary' : 'aw-btn-outline'}" onclick="AWADENO.subTabs.reports='hub'; renderApp();">🏠 ${isAr ? 'نظرة عامة' : 'Overview'}</button>
+             <button type="button" class="aw-btn ${sub === 'warehouse_reports' ? 'aw-btn-primary' : 'aw-btn-outline'}" onclick="AWADENO.subTabs.reports='warehouse_reports'; renderApp();">📦 ${isAr ? 'تقرير المخازن' : 'Warehouse Reports'}</button>
+             <button type="button" class="aw-btn ${sub === 'financial_reports' ? 'aw-btn-primary' : 'aw-btn-outline'}" onclick="AWADENO.subTabs.reports='financial_reports'; renderApp();">💼 ${isAr ? 'تقرير المالية' : 'Financial Reports'}</button>
            </div>
-         </div>
-
-         <div style="display:flex;gap:8px;flex-wrap:wrap;">
-           <button type="button" class="aw-btn ${sub === 'hub' ? 'aw-btn-primary' : 'aw-btn-outline'}" onclick="switchSubTab('reports','hub')">🏠 ${isAr ? 'نظرة عامة' : 'Overview'}</button>
-           <button type="button" class="aw-btn ${sub === 'warehouse_reports' ? 'aw-btn-primary' : 'aw-btn-outline'}" onclick="switchSubTab('reports','warehouse_reports')">📦 ${isAr ? 'تقرير المخازن' : 'Warehouse Reports'}</button>
-           <button type="button" class="aw-btn ${sub === 'financial_reports' ? 'aw-btn-primary' : 'aw-btn-outline'}" onclick="switchSubTab('reports','financial_reports')">💼 ${isAr ? 'تقرير المالية' : 'Financial Reports'}</button>
+           <div style="display:flex;gap:6px;flex-wrap:wrap;">
+             <button type="button" class="aw-btn-sm ${isFinDet ? 'aw-btn-primary' : ''}" onclick="AWADENO.financialReportMode='DETAILED'; AWADENO.incomeFilters.detailLevel='DETAILED'; renderApp();">📊 ${isAr ? 'مالي تفصيلي' : 'Financial Detailed'}</button>
+             <button type="button" class="aw-btn-sm ${!isFinDet ? 'aw-btn-primary' : ''}" onclick="AWADENO.financialReportMode='SUMMARY'; AWADENO.incomeFilters.detailLevel='SUMMARY'; renderApp();">📑 ${isAr ? 'مالي مختصر' : 'Financial Summary'}</button>
+             <button type="button" class="aw-btn-sm ${isStkDet ? 'aw-btn-primary' : ''}" onclick="AWADENO.stockLedgerFilters.mode='DETAILED'; renderApp();">📦 ${isAr ? 'مخزني تفصيلي' : 'Stock Detailed'}</button>
+             <button type="button" class="aw-btn-sm ${!isStkDet ? 'aw-btn-primary' : ''}" onclick="AWADENO.stockLedgerFilters.mode='SUMMARY'; renderApp();">🗂️ ${isAr ? 'مخزني مختصر' : 'Stock Summary'}</button>
+             <button type="button" class="aw-btn-sm aw-btn-success" onclick="printActiveReportView()">🖨️ ${isAr ? 'طباعة' : 'Print'}</button>
+           </div>
          </div>
        </div>
 
@@ -4857,14 +5197,38 @@ function renderWarehouseReportsSection() {
      syncVoucherLinesFromDom();
      const d = AWADENO.regPage.draft || {};
      const treasuryCode = extractAccountCodeFromInput($('vch-treasury-input') ? $('vch-treasury-input').value : (d.treasuryDisplay || d.treasuryAccount));
+     const fx = getFxConversionInfo(d, [treasuryCode]);
+     if (fx.isForeign && (!d.fxRate || Number(d.fxRate) <= 0)) {
+       alert(AWADENO.lang === 'ar'
+         ? `يرجى إدخال سعر الصرف (الريت) لعملة ${fx.currency} مقابل الجنيه المصري أولاً.`
+         : `Please enter the exchange rate (FX Rate) for ${fx.currency} to EGP first.`);
+       return;
+     }
+     const convertedLines = (d.vchLines || []).map((ln) => {
+       const rawAmt = Number(ln.amount || 0);
+       const egpAmt = fx.isForeign ? Number((rawAmt * fx.rate).toFixed(2)) : rawAmt;
+       const fxSuffix = fx.isForeign ? ` [${fmtNum(rawAmt, 2)} ${fx.currency} × ${fx.rate} = ${fmtNum(egpAmt, 2)} EGP]` : '';
+       return {
+         contraAccount: ln.contraAccount,
+         amount: egpAmt,
+         memo: (String(ln.memo || '').trim() + fxSuffix).trim()
+       };
+     });
+     const baseNote = $('vch-notes') ? $('vch-notes').value : (d.notes || '');
+     const rawTotal = (d.vchLines || []).reduce((s, l) => s + Number(l.amount || 0), 0);
+     const egpTotal = convertedLines.reduce((s, l) => s + Number(l.amount || 0), 0);
+     const finalNote = fx.isForeign
+       ? `${baseNote || (d.type === 'CASH_PAYMENT' ? 'سند صرف عملة' : 'سند استلام عملة')} (${fmtNum(rawTotal, 2)} ${fx.currency} @ ${fx.rate} = ${fmtNum(egpTotal, 2)} EGP)`
+       : baseNote;
+
      const ok = window.saveCashVoucher({
        id: (editId || d.id) || null,
        type: $('vch-type') ? $('vch-type').value : d.type,
        linkedDocId: d.linkedDocId || '',
        date: $('vch-date') ? $('vch-date').value : d.date,
        treasuryAccount: treasuryCode,
-       vchLines: d.vchLines || [],
-       notes: $('vch-notes') ? $('vch-notes').value : (d.notes || '')
+       vchLines: convertedLines,
+       notes: finalNote
      });
      if (ok) {
        AWADENO.regPage.active = false;
@@ -4898,11 +5262,19 @@ function renderWarehouseReportsSection() {
      const d = AWADENO.regPage.draft || {};
      const drCode = extractAccountCodeFromInput($('je-dr-input') ? $('je-dr-input').value : (d.drDisplay || d.drCode));
      const crCode = extractAccountCodeFromInput($('je-cr-input') ? $('je-cr-input').value : (d.crDisplay || d.crCode));
-     const amt = Number($('je-amount') ? $('je-amount').value : d.amount || 0);
-     const desc = ($('je-desc') ? $('je-desc').value : d.description || '').trim() || (AWADENO.lang === 'ar' ? 'قيد يومية يدوي' : 'Manual Journal Entry');
+     const rawAmt = Number($('je-amount') ? $('je-amount').value : d.amount || 0);
+     const fx = getFxConversionInfo(d, [drCode, crCode]);
+     if (fx.isForeign && (!d.fxRate || Number(d.fxRate) <= 0)) {
+       return alert(AWADENO.lang === 'ar'
+         ? `يرجى إدخال سعر الصرف (الريت) لعملة ${fx.currency} مقابل الجنيه المصري أولاً.`
+         : `Please enter FX Rate for ${fx.currency} to EGP first.`);
+     }
+     const amt = fx.isForeign ? Number((rawAmt * fx.rate).toFixed(2)) : rawAmt;
+     const baseDesc = ($('je-desc') ? $('je-desc').value : d.description || '').trim() || (AWADENO.lang === 'ar' ? 'قيد يومية يدوي' : 'Manual Journal Entry');
+     const desc = fx.isForeign ? `${baseDesc} (${fmtNum(rawAmt, 2)} ${fx.currency} × ${fx.rate} = ${fmtNum(amt, 2)} EGP)` : baseDesc;
 
      if (!drCode || !crCode || drCode === crCode) return alert('يرجى اختيار حساب مدين وحساب دائن مختلفين.');
-     if (amt <= 0) return alert('يرجى إدخال مبلغ صحيح أكبر من صفر.');
+     if (rawAmt <= 0 || amt <= 0) return alert('يرجى إدخال مبلغ صحيح أكبر من صفر.');
 
      const targetEditId = editId || d.editId;
      const sourceId = targetEditId ? (AWADENO.journalEntries.find((j) => j.id === targetEditId)?.sourceId || targetEditId) : uid('MJE');
@@ -5530,7 +5902,8 @@ function renderWarehouseReportsSection() {
        modules: ['dashboard', 'ai_copilot', 'accounts', 'treasury', 'sales', 'purchases', 'inventory', 'manufacturing', 'hospitals', 'pharmacies', 'shops', 'malls', 'partners', 'tax', 'reports', 'settings', 'permissions'],
        actions: {
          create: true, edit: true, delete: true, approve: true, sync: true, export: true, audit_view: true, settings_manage: true,
-         mfg_manage: true, hospital_manage: true, pharmacy_manage: true, shop_manage: true, mall_manage: true, cost_center_manage: true, print: true, edit_after_post: true, delete_after_post: true, print_logo_manage: true, change_own_password: true, change_others_password: true
+         mfg_manage: true, hospital_manage: true, pharmacy_manage: true, shop_manage: true, mall_manage: true, cost_center_manage: true, print: true, edit_after_post: true, delete_after_post: true, print_logo_manage: true, change_own_password: true, change_others_password: true,
+         prevent_zero_stock_out: true, prevent_zero_cash_out: true, report_export_print: true
        }
      },
      ACCOUNTANT: {
@@ -5539,7 +5912,8 @@ function renderWarehouseReportsSection() {
        modules: ['dashboard', 'ai_copilot', 'accounts', 'treasury', 'sales', 'purchases', 'inventory', 'manufacturing', 'hospitals', 'pharmacies', 'shops', 'malls', 'partners', 'tax', 'reports'],
        actions: {
          create: true, edit: true, delete: false, approve: true, sync: true, export: true, audit_view: true, settings_manage: false,
-         mfg_manage: true, hospital_manage: true, pharmacy_manage: true, shop_manage: true, mall_manage: true, print: true, edit_after_post: true, delete_after_post: true, print_logo_manage: true, change_own_password: true, change_others_password: true
+         mfg_manage: true, hospital_manage: true, pharmacy_manage: true, shop_manage: true, mall_manage: true, print: true, edit_after_post: true, delete_after_post: true, print_logo_manage: true, change_own_password: true, change_others_password: true,
+         prevent_zero_stock_out: true, prevent_zero_cash_out: true, report_export_print: true
        }
      },
      TREASURY: {
@@ -5891,6 +6265,9 @@ function renderWarehouseReportsSection() {
                  <label><input id="act-prt-logo" type="checkbox" ${currentActs.print_logo_manage !== false ? 'checked' : ''} /> ${AWADENO.lang === 'ar' ? 'إزالة/إضافة لوجو الطباعة' : 'Print Logo Control'}</label>
                  <label><input id="act-pwd-own" type="checkbox" ${currentActs.change_own_password !== false ? 'checked' : ''} /> ${AWADENO.lang === 'ar' ? 'تغيير باسورد حسابه' : 'Change Own Password'}</label>
                  <label><input id="act-pwd-oth" type="checkbox" ${currentActs.change_others_password ? 'checked' : ''} /> ${AWADENO.lang === 'ar' ? 'تغيير باسورد المستخدمين' : 'Change Others Password'}</label>
+                 <label style="color:#f59e0b;font-weight:700;"><input id="act-no-zero-stk" type="checkbox" ${currentActs.prevent_zero_stock_out !== false ? 'checked' : ''} /> ${AWADENO.lang === 'ar' ? 'منع الصرف/البيع من المخزن والرصيد صفر' : 'Block Zero-Stock Issue/Sale'}</label>
+                 <label style="color:#f59e0b;font-weight:700;"><input id="act-no-zero-cash" type="checkbox" ${currentActs.prevent_zero_cash_out !== false ? 'checked' : ''} /> ${AWADENO.lang === 'ar' ? 'منع الصرف من الخزينة والرصيد صفر' : 'Block Zero-Cash Payment'}</label>
+                 <label style="color:#0284c7;font-weight:700;"><input id="act-rep-exp-prt" type="checkbox" ${currentActs.report_export_print !== false ? 'checked' : ''} /> ${AWADENO.lang === 'ar' ? 'تصدير أكسل وطباعة أي تقرير (مفصل ومختصر)' : 'Export Excel & Print Any Report (Detailed/Summary)'}</label>
                </div>
              </div>
    
@@ -5940,7 +6317,10 @@ function renderWarehouseReportsSection() {
          print: $('act-print').checked,
          print_logo_manage: $('act-prt-logo').checked,
          change_own_password: $('act-pwd-own').checked,
-         change_others_password: $('act-pwd-oth').checked
+         change_others_password: $('act-pwd-oth').checked,
+         prevent_zero_stock_out: $('act-no-zero-stk') ? $('act-no-zero-stk').checked : true,
+         prevent_zero_cash_out: $('act-no-zero-cash') ? $('act-no-zero-cash').checked : true,
+         report_export_print: $('act-rep-exp-prt') ? $('act-rep-exp-prt').checked : true
        }
      });
      if (ok) closeAwadenoModal();
@@ -6119,15 +6499,35 @@ function renderWarehouseReportsSection() {
      } else if (kind === 'VOUCHER') {
        const isRec = (d.type || 'CASH_RECEIPT') === 'CASH_RECEIPT';
        const trCode = extractAccountCodeFromInput(d.treasuryDisplay || d.treasuryAccount || '1101');
+       const fx = getFxConversionInfo(d, [trCode]);
        const baseMemo = d.notes || (isRec ? 'سند استلام نقدية' : 'سند صرف نقدية');
        const vLines = (Array.isArray(d.vchLines) ? d.vchLines : [])
-         .map((ln) => ({
-           contraAccount: extractAccountCodeFromInput(ln.contraAccount || ''),
-           amount: Number(ln.amount || 0),
-           memo: String(ln.memo || '').trim() || baseMemo
-         }))
+         .map((ln) => {
+           const rawA = Number(ln.amount || 0);
+           const egpA = fx.isForeign ? Number((rawA * fx.rate).toFixed(2)) : rawA;
+           const tag = fx.isForeign && rawA > 0 ? ` (${fmtNum(rawA, 2)} ${fx.currency} × ${fx.rate})` : '';
+           return {
+             contraAccount: extractAccountCodeFromInput(ln.contraAccount || ''),
+             rawAmount: rawA,
+             amount: egpA,
+             memo: (String(ln.memo || '').trim() || baseMemo) + tag
+           };
+         })
          .filter((ln) => ln.contraAccount && ln.amount > 0 && ln.contraAccount !== trCode);
+       const rawTot = Number(vLines.reduce((s, l) => s + l.rawAmount, 0).toFixed(2));
        const tot = Number(vLines.reduce((s, l) => s + l.amount, 0).toFixed(2));
+       const egpBadge = $('vch-egp-equiv-badge');
+       if (egpBadge) {
+         egpBadge.innerHTML = fx.isForeign
+           ? `${isAr ? 'المعادل بالجنيه المصري:' : 'EGP Equivalent:'} <strong>${fmtNum(tot, 2)} EGP</strong> (${fmtNum(rawTot, 2)} ${fx.currency} × ${fx.rate})`
+           : '';
+       }
+       vLines.forEach((ln, idx) => {
+         const rowEq = $(`vch-line-egp-${idx}`);
+         if (rowEq) {
+           rowEq.textContent = fx.isForeign && ln.rawAmount > 0 ? `= ${fmtNum(ln.amount, 2)} EGP` : '';
+         }
+       });
        const lines = (tot > 0 && trCode && vLines.length)
          ? (isRec
              ? [{ accountCode: trCode, debit: tot, credit: 0, memo: baseMemo }, ...vLines.map((ln) => ({ accountCode: ln.contraAccount, debit: 0, credit: ln.amount, memo: ln.memo }))]
@@ -6137,10 +6537,19 @@ function renderWarehouseReportsSection() {
          jeContainer.innerHTML = renderJournalPreviewBox(lines, tot, tot, isAr);
        }
      } else if (kind === 'JOURNAL') {
-       const amt = Number(d.amount || 0);
+       const rawAmt = Number(d.amount || 0);
        const drCode = extractAccountCodeFromInput(d.drDisplay || d.drCode || '');
        const crCode = extractAccountCodeFromInput(d.crDisplay || d.crCode || '');
-       const desc = d.description || (isAr ? 'قيد يومية يدوي' : 'Manual Journal Entry');
+       const fx = getFxConversionInfo(d, [drCode, crCode]);
+       const amt = fx.isForeign ? Number((rawAmt * fx.rate).toFixed(2)) : rawAmt;
+       const jeBadge = $('je-egp-equiv-badge');
+       if (jeBadge) {
+         jeBadge.innerHTML = fx.isForeign
+           ? `${isAr ? 'المعادل بالجنيه المصري:' : 'EGP Equivalent:'} <strong>${fmtNum(amt, 2)} EGP</strong> (${fmtNum(rawAmt, 2)} ${fx.currency} × ${fx.rate})`
+           : '';
+       }
+       const baseDesc = d.description || (isAr ? 'قيد يومية يدوي' : 'Manual Journal Entry');
+       const desc = fx.isForeign && rawAmt > 0 ? `${baseDesc} (${fmtNum(rawAmt, 2)} ${fx.currency} × ${fx.rate})` : baseDesc;
        const lines = (amt > 0 && drCode && crCode && drCode !== crCode)
          ? [{ accountCode: drCode, debit: amt, credit: 0, memo: desc }, { accountCode: crCode, debit: 0, credit: amt, memo: desc }]
          : [];
@@ -6331,47 +6740,77 @@ function renderWarehouseReportsSection() {
 
    function renderJournalPreviewBox(lines, totalDebit, totalCredit, isAr) {
      const balanced = Math.abs((totalDebit || 0) - (totalCredit || 0)) < 0.02 && (totalDebit > 0 || totalCredit > 0);
+     const diffVal = Math.abs((totalDebit || 0) - (totalCredit || 0));
      return `
-       <div class="aw-card" style="padding:16px;border-inline-start:4px solid ${balanced ? '#10b981' : '#f59e0b'};">
-         <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:10px;">
+       <div class="aw-card" style="padding:18px;border:1.5px solid ${balanced ? 'rgba(16,185,129,0.45)' : 'rgba(245,158,11,0.45)'};border-top:4px solid ${balanced ? '#10b981' : '#f59e0b'};border-radius:12px;">
+         <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;padding-bottom:12px;margin-bottom:12px;border-bottom:1px dashed var(--border);">
            <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
-             <h4 style="margin:0;">📒 ${isAr ? 'القيد المحاسبي التلقائي (مطابق لبيانات الفاتورة)' : 'Automatic Journal Entry (Synced with Invoice)'}</h4>
-             <button type="button" class="aw-btn-sm aw-btn-outline" onclick="rebuildDraftEntryAndSyncAfterCoding()">🔄 ${isAr ? 'إعادة بناء القيد وتحديث البيانات بعد التكويد' : 'Rebuild Entry & Sync After Coding'}</button>
+             <span style="font-size:1.15rem;">📒</span>
+             <div>
+               <h4 style="margin:0;font-size:0.96rem;">${isAr ? 'ورقة القيد المحاسبي التلقائي (مزدوج ومطابق للمستند)' : 'Automatic Double-Entry Accounting Voucher'}</h4>
+               <div style="font-size:0.74rem;opacity:0.75;">${isAr ? 'توزيع تلقائي للحسابات المدينة والدائنة وفق شجرة الحسابات' : 'Auto-mapped Debit & Credit lines per Chart of Accounts'}</div>
+             </div>
            </div>
-           <span style="font-size:0.78rem;font-weight:700;padding:3px 8px;border-radius:6px;background:${balanced ? 'rgba(16,185,129,0.15)' : 'rgba(245,158,11,0.15)'};color:${balanced ? '#10b981' : '#f59e0b'};">
-             ${balanced ? (isAr ? '✅ القيد متوازن وجاهز للترحيل' : '✅ Balanced Entry') : (isAr ? '⏳ بانتظار إدخال أصناف وكميات' : '⏳ Awaiting Items & Amounts')}
-           </span>
-           ${AWADENO._postCodingRebuildNotice ? `<div style="width:100%;margin-top:6px;padding:7px 10px;border-radius:7px;background:rgba(16,185,129,0.12);color:#10b981;font-size:0.8rem;font-weight:700;">${escHtml(AWADENO._postCodingRebuildNotice)}</div>` : ''}
+           <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+             <button type="button" class="aw-btn-sm aw-btn-outline" onclick="rebuildDraftEntryAndSyncAfterCoding()">🔄 ${isAr ? 'إعادة بناء القيد وتحديث البيانات بعد التكويد' : 'Rebuild Entry & Sync'}</button>
+             <span style="font-size:0.78rem;font-weight:800;padding:4px 10px;border-radius:20px;background:${balanced ? 'rgba(16,185,129,0.16)' : 'rgba(245,158,11,0.16)'};color:${balanced ? '#10b981' : '#f59e0b'};">
+               ${balanced ? (isAr ? '✅ متوازن وجاهز للترحيل' : '✅ Balanced') : (isAr ? '⏳ بانتظار اكتمال البيانات' : '⏳ Incomplete')}
+             </span>
+           </div>
+           ${AWADENO._postCodingRebuildNotice ? `<div style="width:100%;padding:8px 12px;border-radius:8px;background:rgba(16,185,129,0.12);color:#10b981;font-size:0.8rem;font-weight:700;">${escHtml(AWADENO._postCodingRebuildNotice)}</div>` : ''}
          </div>
-         <div style="overflow-x:auto;">
-           <table class="aw-table">
+
+         <div style="overflow-x:auto;border:1px solid var(--border);border-radius:10px;">
+           <table class="aw-table" style="width:100%;border-collapse:collapse;font-size:0.84rem;">
              <thead>
-               <tr>
-                 <th>${isAr ? 'الحساب' : 'Account'}</th>
-                 <th>${isAr ? 'مدين' : 'Debit'}</th>
-                 <th>${isAr ? 'دائن' : 'Credit'}</th>
-                 <th>${isAr ? 'البيان' : 'Memo'}</th>
+               <tr style="background:var(--bg-kpi);">
+                 <th style="width:36px;text-align:center;">#</th>
+                 <th style="min-width:190px;">${isAr ? 'كود واسم الحساب' : 'Account Code & Name'}</th>
+                 <th style="min-width:110px;text-align:end;white-space:nowrap;">${isAr ? 'مدين (Debit)' : 'Debit'}</th>
+                 <th style="min-width:110px;text-align:end;white-space:nowrap;">${isAr ? 'دائن (Credit)' : 'Credit'}</th>
+                 <th style="min-width:210px;">${isAr ? 'شرح القيد / البيان' : 'Description / Memo'}</th>
                </tr>
              </thead>
              <tbody>
                ${(!lines || lines.length === 0)
-                 ? `<tr><td colspan="4" style="text-align:center;opacity:0.7;">${isAr ? 'ستظهر سطور القيد المحاسبي تلقائيًا وفق المورد/العميل والمخزن المختار' : 'Journal lines will appear automatically'}</td></tr>`
-                 : lines.map((l) => `
-                     <tr>
-                       <td><strong>${escHtml(getAccountName(l.accountCode))}</strong></td>
-                       <td style="color:#0284c7;font-weight:700;">${Number(l.debit || 0) > 0 ? fmtNum(l.debit) : '—'}</td>
-                       <td style="color:#10b981;font-weight:700;">${Number(l.credit || 0) > 0 ? fmtNum(l.credit) : '—'}</td>
-                       <td style="white-space:normal;">${escHtml(l.memo || '')}</td>
-                     </tr>
-                   `).join('')
+                 ? `<tr><td colspan="5" style="text-align:center;opacity:0.72;padding:18px;">${isAr ? 'ستظهر سطور القيد المحاسبي المنسقة تلقائيًا بمجرد إدخال الأطراف والمبالغ' : 'Formatted journal lines will appear automatically'}</td></tr>`
+                 : lines.map((l, idx) => {
+                     const isDr = Number(l.debit || 0) > 0;
+                     const rawCode = String(l.accountCode || '');
+                     const isUncoded = rawCode.includes('UNCONFIGURED::');
+                     return `
+                       <tr style="background:${idx % 2 === 1 ? 'rgba(128,128,128,0.04)' : 'transparent'};">
+                         <td style="text-align:center;opacity:0.7;font-weight:700;">${idx + 1}</td>
+                         <td style="padding-inline-start:${isDr ? '10px' : '24px'};">
+                           <span style="display:inline-block;padding:2px 6px;border-radius:4px;font-size:0.7rem;font-weight:800;margin-inline-end:5px;background:${isDr ? 'rgba(2,132,199,0.14)' : 'rgba(16,185,129,0.14)'};color:${isDr ? '#0284c7' : '#10b981'};">
+                             ${isDr ? (isAr ? 'من حـ/' : 'Dr') : (isAr ? 'إلى حـ/' : 'Cr')}
+                           </span>
+                           <strong style="color:${isUncoded ? '#f59e0b' : 'inherit'};">${escHtml(getAccountName(l.accountCode))}</strong>
+                         </td>
+                         <td style="text-align:end;white-space:nowrap;font-variant-numeric:tabular-nums;color:#0284c7;font-weight:800;">
+                           ${isDr ? fmtNum(l.debit) : '—'}
+                         </td>
+                         <td style="text-align:end;white-space:nowrap;font-variant-numeric:tabular-nums;color:#10b981;font-weight:800;">
+                           ${Number(l.credit || 0) > 0 ? fmtNum(l.credit) : '—'}
+                         </td>
+                         <td style="white-space:normal;line-height:1.45;font-size:0.8rem;opacity:0.9;">
+                           ${escHtml(l.memo || '')}
+                         </td>
+                       </tr>
+                     `;
+                   }).join('')
                }
-               <tr style="font-weight:800;background:var(--bg-kpi);">
-                 <td>${isAr ? 'إجمالي القيد' : 'Journal Total'}</td>
-                 <td>${fmtNum(totalDebit || 0)}</td>
-                 <td>${fmtNum(totalCredit || 0)}</td>
-                 <td></td>
-               </tr>
              </tbody>
+             <tfoot>
+               <tr style="font-weight:900;background:var(--bg-kpi);border-top:2px solid var(--border);">
+                 <td colspan="2" style="padding:10px;">${isAr ? 'إجمالي طرفي القيد المحاسبي' : 'Total Journal Entry'}</td>
+                 <td style="text-align:end;white-space:nowrap;font-variant-numeric:tabular-nums;color:#0284c7;font-size:0.92rem;">${fmtNum(totalDebit || 0)}</td>
+                 <td style="text-align:end;white-space:nowrap;font-variant-numeric:tabular-nums;color:#10b981;font-size:0.92rem;">${fmtNum(totalCredit || 0)}</td>
+                 <td style="font-size:0.78rem;color:${balanced ? '#10b981' : '#ef4444'};">
+                   ${balanced ? (isAr ? '✔ الفرق = 0.00 (قيد متوازن)' : '✔ Diff = 0.00') : (isAr ? `⚠️ فرق التوازن: ${fmtNum(diffVal)}` : `⚠️ Diff: ${fmtNum(diffVal)}`)}
+                 </td>
+               </tr>
+             </tfoot>
            </table>
          </div>
        </div>
@@ -6623,17 +7062,24 @@ function renderWarehouseReportsSection() {
      if (kind === 'VOUCHER') {
        const isRec = (d.type || 'CASH_RECEIPT') === 'CASH_RECEIPT';
        const trCode = extractAccountCodeFromInput(d.treasuryDisplay || d.treasuryAccount || '1101');
+       const fx = getFxConversionInfo(d, [trCode]);
        const baseMemo = d.notes || (isRec ? 'سند استلام نقدية' : 'سند صرف نقدية');
        const vRows = Array.isArray(d.vchLines) && d.vchLines.length
          ? d.vchLines
          : [{ contraAccount: '', amount: '', memo: '' }];
        const validV = vRows
-         .map((ln) => ({
-           contraAccount: extractAccountCodeFromInput(ln.contraAccount || ''),
-           amount: Number(ln.amount || 0),
-           memo: String(ln.memo || '').trim() || baseMemo
-         }))
+         .map((ln) => {
+           const rawA = Number(ln.amount || 0);
+           const egpA = fx.isForeign ? Number((rawA * fx.rate).toFixed(2)) : rawA;
+           return {
+             contraAccount: extractAccountCodeFromInput(ln.contraAccount || ''),
+             rawAmount: rawA,
+             amount: egpA,
+             memo: String(ln.memo || '').trim() || baseMemo
+           };
+         })
          .filter((ln) => ln.contraAccount && ln.amount > 0 && ln.contraAccount !== trCode);
+       const rawTot = Number(validV.reduce((s, l) => s + l.rawAmount, 0).toFixed(2));
        const tot = Number(validV.reduce((s, l) => s + l.amount, 0).toFixed(2));
        const lines = (tot > 0 && trCode && validV.length)
          ? (isRec
@@ -6646,7 +7092,7 @@ function renderWarehouseReportsSection() {
            <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;">
              <div>
                <h2 style="margin:0 0 4px 0;">🏦 ${isAr ? (isRec ? 'صفحة تسجيل سند استلام نقدية (متعدد البنود)' : 'صفحة تسجيل سند صرف نقدية (متعدد البنود)') : 'Cash Voucher Registration Page'}</h2>
-               <p style="margin:0;opacity:0.78;font-size:0.83rem;">${isAr ? 'يمكنك إضافة أكثر من بند بحسابات ومبالغ مختلفة في نفس السند مع معاينة القيد تلقائيًا' : 'Add multiple lines/items in one voucher with live journal preview'}</p>
+               <p style="margin:0;opacity:0.78;font-size:0.83rem;">${isAr ? 'يمكنك إضافة أكثر من بند بحسابات ومبالغ مختلفة، وعند اختيار خزينة دولار أو يورو يظهر مربع سعر الصرف (الريت) والمعادل بالمصري' : 'Add multiple lines; FX rate box appears automatically for USD/EUR treasuries'}</p>
              </div>
              <button type="button" class="aw-btn aw-btn-outline" onclick="closeRegistrationPage()">← ${isAr ? 'رجوع للسجل' : 'Back to List'}</button>
            </div>
@@ -6662,31 +7108,57 @@ function renderWarehouseReportsSection() {
              </div>
              ${renderAccountSearchInput('vch-treasury-input', trCode, isAr ? 'حساب الخزينة / البنك:' : 'Cash/Bank Account:')}
 
+             ${fx.isForeign ? `
+               <div style="padding:10px 12px;border-radius:10px;background:rgba(2,132,199,0.12);border:1px solid var(--accent);display:grid;gap:8px;">
+                 <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:6px;">
+                   <strong style="font-size:0.84rem;color:var(--accent);">💱 ${isAr ? `خزينة عملة أجنبية (${fx.currency}) — أدخل سعر الصرف (الريت)` : `Foreign Currency Treasury (${fx.currency}) — Enter FX Rate`}</strong>
+                   <span style="font-size:0.78rem;opacity:0.85;">1 ${escHtml(fx.currency)} = ? EGP</span>
+                 </div>
+                 <div style="display:grid;grid-template-columns:140px 1fr;gap:8px;align-items:center;">
+                   <input id="vch-fx-rate" type="number" step="0.0001" class="aw-input" value="${escHtml(d.fxRate ?? '')}" placeholder="${isAr ? 'الريت (مثال: 50.50)' : 'FX Rate'}" oninput="updateRegDraftField('fxRate', this.value)" />
+                   <div id="vch-egp-equiv-badge" style="font-size:0.86rem;font-weight:700;color:#10b981;">
+                     ${isAr ? 'المعادل بالجنيه المصري:' : 'EGP Equivalent:'} <strong>${fmtNum(tot, 2)} EGP</strong> (${fmtNum(rawTot, 2)} ${fx.currency} × ${fx.rate})
+                   </div>
+                 </div>
+               </div>
+             ` : ''}
+
              <div style="border:1px solid var(--border);border-radius:10px;padding:10px;background:var(--bg-kpi);">
                <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
                  <strong style="font-size:0.84rem;color:var(--accent);">📋 ${isAr ? 'بنود السند (الحساب المقابل / المبلغ / بيان البند)' : 'Voucher Lines'}</strong>
                  <button type="button" class="aw-btn-sm aw-btn-success" onclick="addVoucherLine()">➕ ${isAr ? 'إضافة بند' : 'Add Line'}</button>
                </div>
                <div style="display:grid;gap:8px;">
-                 ${vRows.map((ln, idx) => `
-                   <div style="border:1px solid var(--border);border-radius:8px;padding:8px;background:var(--bg-card);display:grid;gap:6px;">
-                     <div style="display:flex;justify-content:space-between;align-items:center;">
-                       <span style="font-size:0.78rem;font-weight:700;">${isAr ? `بند #${idx + 1}` : `Line #${idx + 1}`}</span>
-                       ${vRows.length > 1 ? `<button type="button" class="aw-btn-sm aw-btn-danger" onclick="removeVoucherLine(${idx})">✕</button>` : ''}
+                 ${vRows.map((ln, idx) => {
+                   const rawLineAmt = Number(ln.amount || 0);
+                   const egpLineAmt = fx.isForeign ? Number((rawLineAmt * fx.rate).toFixed(2)) : rawLineAmt;
+                   return `
+                     <div style="border:1px solid var(--border);border-radius:8px;padding:8px;background:var(--bg-card);display:grid;gap:6px;">
+                       <div style="display:flex;justify-content:space-between;align-items:center;">
+                         <span style="font-size:0.78rem;font-weight:700;">${isAr ? `بند #${idx + 1}` : `Line #${idx + 1}`}</span>
+                         ${vRows.length > 1 ? `<button type="button" class="aw-btn-sm aw-btn-danger" onclick="removeVoucherLine(${idx})">✕</button>` : ''}
+                       </div>
+                       ${renderAccountSearchInput(`vch-line-acc-${idx}`, ln.contraAccount || '', isAr ? 'الحساب المقابل:' : 'Contra GL:')}
+                       <div style="display:grid;grid-template-columns:130px 1fr;gap:8px;align-items:center;">
+                         <div>
+                           <input id="vch-line-amt-${idx}" type="number" step="0.01" class="aw-input" value="${escHtml(ln.amount ?? '')}" placeholder="${fx.isForeign ? `${isAr ? 'المبلغ بـ' : 'Amt in'} ${fx.currency}` : (isAr ? 'المبلغ' : 'Amount')}" oninput="updateVoucherLineField(${idx}, 'amount', this.value)" />
+                           ${fx.isForeign ? `<div id="vch-line-egp-${idx}" style="font-size:0.76rem;font-weight:800;color:#10b981;margin-top:3px;">${rawLineAmt > 0 ? `= ${fmtNum(egpLineAmt, 2)} EGP` : ''}</div>` : ''}
+                         </div>
+                         <input id="vch-line-memo-${idx}" type="text" class="aw-input" value="${escHtml(ln.memo || '')}" placeholder="${isAr ? 'بيان البند (اختياري)' : 'Line memo'}" oninput="updateVoucherLineField(${idx}, 'memo', this.value)" />
+                       </div>
                      </div>
-                     ${renderAccountSearchInput(`vch-line-acc-${idx}`, ln.contraAccount || '', isAr ? 'الحساب المقابل:' : 'Contra GL:')}
-                     <div style="display:grid;grid-template-columns:120px 1fr;gap:8px;">
-                       <input id="vch-line-amt-${idx}" type="number" step="0.01" class="aw-input" value="${escHtml(ln.amount ?? '')}" placeholder="${isAr ? 'المبلغ' : 'Amount'}" oninput="updateVoucherLineField(${idx}, 'amount', this.value)" />
-                       <input id="vch-line-memo-${idx}" type="text" class="aw-input" value="${escHtml(ln.memo || '')}" placeholder="${isAr ? 'بيان البند (اختياري)' : 'Line memo'}" oninput="updateVoucherLineField(${idx}, 'memo', this.value)" />
-                     </div>
-                   </div>
-                 `).join('')}
+                   `;
+                 }).join('')}
                </div>
              </div>
 
              <input id="vch-notes" type="text" class="aw-input" value="${escHtml(d.notes || '')}" placeholder="${isAr ? 'البيان العام للسند' : 'General Voucher Notes'}" oninput="updateRegDraftField('notes', this.value)" />
-             <div style="display:flex;justify-content:space-between;align-items:center;padding-top:6px;">
-               <div style="font-size:0.92rem;font-weight:800;color:#10b981;">${isAr ? 'إجمالي السند:' : 'Total:'} ${fmtNum(tot)} EGP</div>
+             <div style="display:flex;justify-content:space-between;align-items:center;padding-top:6px;flex-wrap:wrap;gap:8px;">
+               <div style="font-size:0.92rem;font-weight:800;color:#10b981;">
+                 ${fx.isForeign
+                   ? `${isAr ? 'الإجمالي:' : 'Total:'} ${fmtNum(rawTot, 2)} ${fx.currency} (${fmtNum(tot, 2)} EGP)`
+                   : `${isAr ? 'إجمالي السند:' : 'Total:'} ${fmtNum(tot, 2)} EGP`}
+               </div>
                <div style="display:flex;gap:8px;">
                  <button type="button" class="aw-btn aw-btn-outline" onclick="closeRegistrationPage()">${t('cancelBtn')}</button>
                  <button type="button" class="aw-btn aw-btn-primary" onclick="submitCashVoucherModal('${d.id || ''}')">${t('saveBtn')}</button>
@@ -6699,10 +7171,13 @@ function renderWarehouseReportsSection() {
      }
 
      if (kind === 'JOURNAL') {
-       const amt = Number(d.amount || 0);
+       const rawAmt = Number(d.amount || 0);
        const drCode = extractAccountCodeFromInput(d.drDisplay || d.drCode || '');
        const crCode = extractAccountCodeFromInput(d.crDisplay || d.crCode || '');
-       const desc = d.description || (isAr ? 'قيد يومية يدوي' : 'Manual Journal Entry');
+       const fx = getFxConversionInfo(d, [drCode, crCode]);
+       const amt = fx.isForeign ? Number((rawAmt * fx.rate).toFixed(2)) : rawAmt;
+       const baseDesc = d.description || (isAr ? 'قيد يومية يدوي' : 'Manual Journal Entry');
+       const desc = fx.isForeign && rawAmt > 0 ? `${baseDesc} (${fmtNum(rawAmt, 2)} ${fx.currency} × ${fx.rate})` : baseDesc;
        const lines = (amt > 0 && drCode && crCode && drCode !== crCode)
          ? [{ accountCode: drCode, debit: amt, credit: 0, memo: desc }, { accountCode: crCode, debit: 0, credit: amt, memo: desc }]
          : [];
@@ -6723,7 +7198,22 @@ function renderWarehouseReportsSection() {
              <input id="je-date" type="date" class="aw-input" value="${escHtml(d.date || new Date().toISOString().slice(0, 10))}" onchange="updateRegDraftField('date', this.value)" />
              ${renderAccountSearchInput('je-dr-input', drCode, isAr ? 'الحساب المدين:' : 'Debit Account:')}
              ${renderAccountSearchInput('je-cr-input', crCode, isAr ? 'الحساب الدائن:' : 'Credit Account:')}
-             <input id="je-amount" type="number" step="0.01" class="aw-input" value="${escHtml(d.amount ?? '')}" placeholder="${isAr ? 'المبلغ (EGP)' : 'Amount'}" oninput="updateRegDraftField('amount', this.value); updateRegDraftField('drDisplay', $('je-dr-input')?.value || ''); updateRegDraftField('crDisplay', $('je-cr-input')?.value || '');" />
+
+             ${fx.isForeign ? `
+               <div style="padding:10px 12px;border-radius:10px;background:rgba(2,132,199,0.12);border:1px solid var(--accent);display:grid;gap:8px;">
+                 <div style="display:flex;justify-content:space-between;align-items:center;">
+                   <strong style="font-size:0.84rem;color:var(--accent);">💱 ${isAr ? `قيد بعملة أجنبية (${fx.currency}) — أدخل سعر الصرف (الريت)` : `FX Journal (${fx.currency}) — Enter FX Rate`}</strong>
+                   <span style="font-size:0.78rem;opacity:0.85;">1 ${escHtml(fx.currency)} = ? EGP</span>
+                 </div>
+                 <input id="je-fx-rate" type="number" step="0.0001" class="aw-input" value="${escHtml(d.fxRate ?? '')}" placeholder="${isAr ? 'الريت (مثال: 50.50)' : 'FX Rate'}" oninput="updateRegDraftField('fxRate', this.value)" />
+               </div>
+             ` : ''}
+
+             <div style="display:grid;grid-template-columns:${fx.isForeign ? '1fr 1fr' : '1fr'};gap:8px;align-items:center;">
+               <input id="je-amount" type="number" step="0.01" class="aw-input" value="${escHtml(d.amount ?? '')}" placeholder="${fx.isForeign ? `${isAr ? 'المبلغ بـ' : 'Amount in'} ${fx.currency}` : (isAr ? 'المبلغ (EGP)' : 'Amount')}" oninput="updateRegDraftField('amount', this.value); updateRegDraftField('drDisplay', $('je-dr-input')?.value || ''); updateRegDraftField('crDisplay', $('je-cr-input')?.value || '');" />
+               ${fx.isForeign ? `<div id="je-egp-equiv-badge" style="padding:9px 11px;border-radius:8px;background:rgba(16,185,129,0.14);color:#10b981;font-weight:800;font-size:0.86rem;">${isAr ? 'المعادل بالمصري:' : 'EGP:'} ${fmtNum(amt, 2)} EGP</div>` : ''}
+             </div>
+
              <input id="je-desc" type="text" class="aw-input" value="${escHtml(d.description || '')}" placeholder="${isAr ? 'شرح القيد' : 'Description'}" oninput="updateRegDraftField('description', this.value)" />
              <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:8px;">
                <button type="button" class="aw-btn aw-btn-outline" onclick="closeRegistrationPage()">${t('cancelBtn')}</button>
@@ -9857,7 +10347,25 @@ function renderWarehouseReportsSection() {
 
    document.addEventListener('input', (e) => {
      const id = e.target?.id;
-     if (!id || !AWADENO.regPage?.active) return; if (id === 'vch-treasury-input') { AWADENO.regPage.draft.treasuryDisplay = e.target.value; window.refreshRegLivePreview(); return; } const vMatch = id.match(/^vch-line-acc-(\d+)$/); if (vMatch) { const i = Number(vMatch[1]); if (AWADENO.regPage.draft.vchLines?.[i]) { AWADENO.regPage.draft.vchLines[i].contraAccount = extractAccountCodeFromInput(e.target.value); window.refreshRegLivePreview(); } return; }
+     if (!id || !AWADENO.regPage?.active) return;
+     if (id === 'vch-treasury-input') {
+       const prevFx = getFxConversionInfo(AWADENO.regPage.draft, [AWADENO.regPage.draft.treasuryAccount]).isForeign;
+       AWADENO.regPage.draft.treasuryDisplay = e.target.value;
+       AWADENO.regPage.draft.treasuryAccount = extractAccountCodeFromInput(e.target.value);
+       const nextFx = getFxConversionInfo(AWADENO.regPage.draft, [AWADENO.regPage.draft.treasuryAccount]).isForeign;
+       if (prevFx !== nextFx) { renderApp(); return; }
+       window.refreshRegLivePreview();
+       return;
+     }
+     if (id === 'je-dr-input' || id === 'je-cr-input') {
+       const prevFx = getFxConversionInfo(AWADENO.regPage.draft, [AWADENO.regPage.draft.drCode, AWADENO.regPage.draft.crCode]).isForeign;
+       if (id === 'je-dr-input') { AWADENO.regPage.draft.drDisplay = e.target.value; AWADENO.regPage.draft.drCode = extractAccountCodeFromInput(e.target.value); }
+       if (id === 'je-cr-input') { AWADENO.regPage.draft.crDisplay = e.target.value; AWADENO.regPage.draft.crCode = extractAccountCodeFromInput(e.target.value); }
+       const nextFx = getFxConversionInfo(AWADENO.regPage.draft, [AWADENO.regPage.draft.drCode, AWADENO.regPage.draft.crCode]).isForeign;
+       if (prevFx !== nextFx) { renderApp(); return; }
+       window.refreshRegLivePreview();
+       return;
+     } const vMatch = id.match(/^vch-line-acc-(\d+)$/); if (vMatch) { const i = Number(vMatch[1]); if (AWADENO.regPage.draft.vchLines?.[i]) { AWADENO.regPage.draft.vchLines[i].contraAccount = extractAccountCodeFromInput(e.target.value); window.refreshRegLivePreview(); } return; }
      const map = {
        'doc-inv-acc': 'inventoryAccountCode',
        'doc-prt-acc': 'partnerAccountCode',
