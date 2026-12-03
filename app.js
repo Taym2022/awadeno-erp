@@ -118,7 +118,11 @@ app
        itemId: '',
        warehouseId: 'ALL',
        fromDate: '',
-       toDate: ''
+       toDate: '',
+       showItemCode: true,
+       showItemName: true,
+       showWhCode: true,
+       showWhName: true
      },
      stagnantFilters: {
        days: 60,
@@ -166,7 +170,7 @@ app
      { id: 'pharmacies', icon: '💊', ar: 'نظام الصيدليات', en: 'Pharmacies & Dispensary' },
      { id: 'shops', icon: '🏪', ar: 'نظام المحلات التجارية', en: 'Retail Shops' },
      { id: 'malls', icon: '🏬', ar: 'نظام المعارض والمولات التجارية', en: 'Exhibitions & Commercial Malls' },
-     { id: 'reports', icon: '📈', ar: 'مركز التقارير الشامل', en: 'Comprehensive Reports Center' },
+     { id: 'reports', icon: '📈', ar: 'التقارير', en: 'Reports' },
      { id: 'cost_centers', icon: '🎯', ar: 'مراكز التكلفة والأقسام', en: 'Cost Centers & Depts' },
      { id: 'settings', icon: '⚙️', ar: 'إعدادات النظام والنسخ', en: 'Settings & Backup' },
      { id: 'logo_studio', icon: '🎨', ar: 'استوديو لوجو البرنامج', en: 'Program Logo Studio' }
@@ -2895,6 +2899,7 @@ ${insights.map((ins) => `${ins.icon} **${ins.title}:** ${ins.detail}`).join('\n'
    }
    
    function renderAccountStatementView() {
+     const isAr = AWADENO.lang === 'ar';
      const { accountCode, fromDate, toDate } = AWADENO.statementFilters;
      const stmt = computeAccountStatement(accountCode, fromDate, toDate);
    
@@ -3163,6 +3168,21 @@ ${insights.map((ins) => `${ins.icon} **${ins.title}:** ${ins.detail}`).join('\n'
      `;
    }
    
+   
+   window.exportBalanceSheetExcel = function () {
+     const isAr = AWADENO.lang === 'ar';
+     const bs = computeBalanceSheet();
+     const rows = [
+       ...bs.assets.map((a) => [isAr ? 'الأصول' : 'Assets', a.code, isAr ? a.name_ar : a.name_en, a.balance]),
+       [isAr ? 'إجمالي الأصول' : 'Total Assets', '', '', bs.totalAssets],
+       ...bs.liabilities.map((l) => [isAr ? 'الالتزامات' : 'Liabilities', l.code, isAr ? l.name_ar : l.name_en, l.balance]),
+       ...bs.equity.map((e) => [isAr ? 'حقوق الملكية' : 'Equity', e.code, isAr ? e.name_ar : e.name_en, e.balance]),
+       [isAr ? 'صافي ربح الفترة' : 'Period Net Income', '', '', bs.netCurrentPeriodIncome],
+       [isAr ? 'إجمالي الالتزامات وحقوق الملكية' : 'Total Liabilities & Equity', '', '', bs.totalLiabAndEquity]
+     ];
+     window.exportToExcelSheet('Balance_Sheet', 'BalanceSheet', ['Section', 'Code', 'Account', 'Amount (EGP)'], rows);
+   };
+
    function renderBalanceSheetView() {
      const isAr = AWADENO.lang === 'ar';
      const bs = computeBalanceSheet();
@@ -3174,9 +3194,11 @@ ${insights.map((ins) => `${ins.icon} **${ins.title}:** ${ins.detail}`).join('\n'
        <div class="aw-card" style="padding:18px;">
          <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:12px;">
            <h2 style="margin:0;">🏛️ ${isAr ? 'قائمة المركز المالي' : 'Balance Sheet'}</h2>
-           <div style="display:flex;gap:8px;align-items:center;">
-             <button type="button" class="aw-btn-sm ${isDetailed ? 'aw-btn-primary' : ''}" data-aw-bs-detail="DETAILED">📋 ${isAr ? 'تفصيلي' : 'Detailed'}</button>
-             <button type="button" class="aw-btn-sm ${!isDetailed ? 'aw-btn-primary' : ''}" data-aw-bs-detail="SUMMARY">📑 ${isAr ? 'مختصر' : 'Summary'}</button>
+           <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+             <button type="button" class="aw-btn-sm ${isDetailed ? 'aw-btn-primary' : ''}" onclick="AWADENO.financialReportMode='DETAILED'; renderApp();">📋 ${isAr ? 'تفصيلي' : 'Detailed'}</button>
+             <button type="button" class="aw-btn-sm ${!isDetailed ? 'aw-btn-primary' : ''}" onclick="AWADENO.financialReportMode='SUMMARY'; renderApp();">📑 ${isAr ? 'مختصر' : 'Summary'}</button>
+             <button type="button" class="aw-btn aw-btn-outline" onclick="exportBalanceSheetExcel()">📥 Excel</button>
+             <button type="button" class="aw-btn aw-btn-success" onclick="printActiveReportView('${isAr ? 'قائمة المركز المالي' : 'Balance Sheet'}')">🖨️ ${isAr ? 'طباعة' : 'Print'}</button>
              <span style="font-weight:700;color:${bs.isBalanced ? '#10b981' : '#ef4444'};">${bs.isBalanced ? '✅ Balanced' : '⚠️ Unbalanced'}</span>
            </div>
          </div>
@@ -3728,19 +3750,31 @@ function renderItemCardReportView() {
        AWADENO.itemCardFilters.itemId = AWADENO.items[0].id;
      }
      const f = AWADENO.itemCardFilters;
+     const showItemCode = f.showItemCode !== false;
+     const showItemName = f.showItemName !== false;
+     const showWhCode = f.showWhCode !== false;
+     const showWhName = f.showWhName !== false;
      const card = computeItemMovementCard(f);
+     const selectedWh = f.warehouseId === 'ALL' ? null : AWADENO.warehouses.find((w) => w.id === f.warehouseId);
+     const hasDateFilter = Boolean(f.fromDate || f.toDate);
+     const dateRangeLabel = hasDateFilter
+       ? `${isAr ? 'الفترة المحددة:' : 'Period:'} ${f.fromDate ? (isAr ? `من ${f.fromDate}` : `From ${f.fromDate}`) : ''} ${f.toDate ? (isAr ? `إلى ${f.toDate}` : `To ${f.toDate}`) : ''}`.trim()
+       : '';
 
      return `
-       <div class="aw-card" style="padding:18px;">
-         <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:12px;">
-           <h3 style="margin:0;">📋 ${isAr ? 'تقرير حركة صنف تفصيلي (كارت الصنف)' : 'Item Movement Card Report'}</h3>
+       <div class="aw-card" style="padding:18px;border-top:4px solid var(--accent);">
+         <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:14px;padding-bottom:12px;border-bottom:1px solid var(--border);">
+           <div>
+             <h2 style="margin:0 0 4px 0;font-size:1.15rem;">📋 ${isAr ? 'تقرير حركة الصنف التفصيلي (كارت الصنف)' : 'Detailed Item Movement Card'}</h2>
+             <div style="font-size:0.8rem;opacity:0.78;">${isAr ? 'متابعة تفصيلية للوارد والمنصرف والأرصدة المتراكمة وقيمتها' : 'Detailed tracking of stock movements, balances & valuation'}</div>
+           </div>
            <div style="display:flex;gap:6px;flex-wrap:wrap;">
              <button type="button" class="aw-btn aw-btn-outline" onclick="exportItemCardExcel()">📥 Excel</button>
-             <button type="button" class="aw-btn aw-btn-success" onclick="printActiveReportView('${isAr ? 'كشف حركة الصنف التفصيلي' : 'Item Movement Card'}')">🖨️ ${isAr ? 'طباعة' : 'Print'}</button>
+             <button type="button" class="aw-btn aw-btn-success" onclick="printActiveReportView('${isAr ? 'تقرير حركة الصنف التفصيلي' : 'Item Movement Card'}')">🖨️ ${isAr ? 'طباعة' : 'Print'}</button>
            </div>
          </div>
 
-         <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px;margin-bottom:14px;padding:12px;border-radius:10px;background:var(--bg-kpi);align-items:end;">
+         <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px;margin-bottom:10px;padding:12px;border-radius:10px;background:var(--bg-kpi);align-items:end;">
            <div>
              <label style="display:block;font-size:0.78rem;margin-bottom:4px;">${isAr ? 'ابحث واختر الصنف:' : 'Search & Select Item:'}</label>
              <input list="ic-items-datalist" class="aw-input" value="${escHtml((() => { const curIt = AWADENO.items.find(x => x.id === f.itemId); return curIt ? (curIt.code + ' - ' + curIt.name) : ''; })())}" placeholder="${isAr ? 'ابحث بكود الصنف أو اسمه...' : 'Search item...'}" onchange="const v=this.value.trim(); const found=AWADENO.items.find(x => (x.code + ' - ' + x.name) === v || (x.code + ' — ' + x.name) === v || x.code.toLowerCase() === v.toLowerCase() || x.name.includes(v)); if(found){AWADENO.itemCardFilters.itemId=found.id; renderApp();}" />
@@ -3763,10 +3797,31 @@ function renderItemCardReportView() {
              <label style="display:block;font-size:0.78rem;margin-bottom:4px;">${isAr ? 'إلى تاريخ (اختياري):' : 'To (Optional):'}</label>
              <input type="date" class="aw-input" value="${f.toDate || ''}" onchange="AWADENO.itemCardFilters.toDate=this.value; renderApp();" />
            </div>
-           ${(f.fromDate || f.toDate) ? `<button type="button" class="aw-btn aw-btn-outline" onclick="AWADENO.itemCardFilters.fromDate=''; AWADENO.itemCardFilters.toDate=''; renderApp();">🔄 ${isAr ? 'عرض جميع الحركات' : 'Show All'}</button>` : ''}
+           ${hasDateFilter ? `<button type="button" class="aw-btn aw-btn-outline" onclick="AWADENO.itemCardFilters.fromDate=''; AWADENO.itemCardFilters.toDate=''; renderApp();">🔄 ${isAr ? 'عرض جميع الحركات' : 'Show All'}</button>` : ''}
+         </div>
+
+         <div style="display:flex;gap:14px;flex-wrap:wrap;align-items:center;padding:8px 12px;margin-bottom:14px;border-radius:8px;border:1px solid var(--border);font-size:0.8rem;">
+           <strong style="color:var(--accent);">⚙️ ${isAr ? 'إظهار في التقرير:' : 'Show in Report:'}</strong>
+           <label><input type="checkbox" ${showItemCode ? 'checked' : ''} onchange="AWADENO.itemCardFilters.showItemCode=this.checked; renderApp();" /> ${isAr ? 'كود الصنف' : 'Item Code'}</label>
+           <label><input type="checkbox" ${showItemName ? 'checked' : ''} onchange="AWADENO.itemCardFilters.showItemName=this.checked; renderApp();" /> ${isAr ? 'اسم الصنف' : 'Item Name'}</label>
+           <label><input type="checkbox" ${showWhCode ? 'checked' : ''} onchange="AWADENO.itemCardFilters.showWhCode=this.checked; renderApp();" /> ${isAr ? 'كود المخزن' : 'Warehouse Code'}</label>
+           <label><input type="checkbox" ${showWhName ? 'checked' : ''} onchange="AWADENO.itemCardFilters.showWhName=this.checked; renderApp();" /> ${isAr ? 'اسم المخزن' : 'Warehouse Name'}</label>
          </div>
 
          ${!card ? `<p style="opacity:0.7;">${isAr ? 'يرجى تكويد صنف أولاً لعرض حركته.' : 'Please add an item first.'}</p>` : `
+           <div style="display:flex;flex-wrap:wrap;gap:10px;margin-bottom:14px;padding:12px 14px;border-radius:10px;background:rgba(2,132,199,0.08);border:1px solid rgba(2,132,199,0.28);align-items:center;">
+             ${showItemCode ? `<span style="padding:4px 10px;border-radius:6px;background:var(--bg-card);border:1px solid var(--border);font-size:0.82rem;"><strong>${isAr ? 'كود الصنف:' : 'Item Code:'}</strong> ${escHtml(card.item.code)}</span>` : ''}
+             ${showItemName ? `<span style="padding:4px 10px;border-radius:6px;background:var(--bg-card);border:1px solid var(--border);font-size:0.82rem;"><strong>${isAr ? 'اسم الصنف:' : 'Item Name:'}</strong> ${escHtml(card.item.name)}</span>` : ''}
+             <span style="padding:4px 10px;border-radius:6px;background:var(--bg-card);border:1px solid var(--border);font-size:0.82rem;"><strong>${isAr ? 'الوحدة:' : 'Unit:'}</strong> ${escHtml(card.item.unit || (isAr ? 'وحدة' : 'Unit'))}</span>
+             ${selectedWh ? `
+               ${showWhCode ? `<span style="padding:4px 10px;border-radius:6px;background:var(--bg-card);border:1px solid var(--border);font-size:0.82rem;"><strong>${isAr ? 'كود المخزن:' : 'WH Code:'}</strong> ${escHtml(selectedWh.code)}</span>` : ''}
+               ${showWhName ? `<span style="padding:4px 10px;border-radius:6px;background:var(--bg-card);border:1px solid var(--border);font-size:0.82rem;"><strong>${isAr ? 'اسم المخزن:' : 'WH Name:'}</strong> ${escHtml(selectedWh.name)}</span>` : ''}
+             ` : `
+               ${(showWhCode || showWhName) ? `<span style="padding:4px 10px;border-radius:6px;background:var(--bg-card);border:1px solid var(--border);font-size:0.82rem;"><strong>${isAr ? 'المخزن:' : 'Warehouse:'}</strong> ${isAr ? 'جميع المخازن' : 'All Warehouses'}</span>` : ''}
+             `}
+             ${hasDateFilter ? `<span style="padding:4px 10px;border-radius:6px;background:rgba(16,185,129,0.14);color:#10b981;font-weight:700;font-size:0.82rem;">📅 ${escHtml(dateRangeLabel)}</span>` : ''}
+           </div>
+
            <div class="aw-kpi-grid" style="margin-bottom:14px;">
              <div class="aw-kpi-card">
                <div class="aw-kpi-label">${isAr ? 'رصيد أول الفترة' : 'Opening Qty'}</div>
@@ -3790,14 +3845,14 @@ function renderItemCardReportView() {
              </div>
            </div>
 
-           <div style="overflow-x:auto;">
+           <div style="overflow-x:auto;border:1px solid var(--border);border-radius:10px;">
              <table class="aw-table">
                <thead>
                  <tr>
                    <th>${isAr ? 'التاريخ' : 'Date'}</th>
                    <th>${isAr ? 'المستند' : 'Doc #'}</th>
                    <th>${isAr ? 'نوع الحركة' : 'Type'}</th>
-                   <th>${isAr ? 'المخزن' : 'Warehouse'}</th>
+                   ${(showWhCode || showWhName) ? `<th>${isAr ? 'المخزن' : 'Warehouse'}</th>` : ''}
                    <th>${isAr ? 'الجهة / البيان' : 'Partner / Notes'}</th>
                    <th>${isAr ? 'وارد (+)' : 'In (+)'}</th>
                    <th>${isAr ? 'منصرف (-)' : 'Out (-)'}</th>
@@ -3807,19 +3862,25 @@ function renderItemCardReportView() {
                </thead>
                <tbody>
                  ${card.rows.length === 0 ? `<tr><td colspan="9" style="text-align:center;opacity:0.7;">${isAr ? 'لا توجد حركات خلال الفترة المحددة' : 'No movements in range'}</td></tr>` :
-                   card.rows.map((r) => `
-                     <tr style="cursor:pointer;" title="${isAr ? 'اضغط لفتح تبويب الحركة والاطلاع عليها' : 'Click to open movement tab'}" onclick="if('${escHtml(r.docNo)}'!=='OPEN'){openMovementTabFromReport('${escHtml(r.id)}');}">
-                       <td>${escHtml(r.date)}</td>
-                       <td><strong>${escHtml(r.docNo)}</strong></td>
-                       <td>${escHtml(r.docLabel)}</td>
-                       <td>${escHtml(r.warehouseName)}</td>
-                       <td>${escHtml(r.partnerName)} ${r.notes ? `— ${escHtml(r.notes)}` : ''}</td>
-                       <td style="color:#10b981;font-weight:700;">${r.qtyIn > 0 ? fmtNum(r.qtyIn, 2) : '—'}</td>
-                       <td style="color:#ef4444;font-weight:700;">${r.qtyOut > 0 ? fmtNum(r.qtyOut, 2) : '—'}</td>
-                       <td style="font-weight:800;color:#0284c7;">${fmtNum(r.runningQty, 2)} <span style="font-size:0.75rem;opacity:0.8;">${escHtml(card.item.unit || '')}</span></td>
-                       <td style="font-weight:700;color:#10b981;">${fmtNum(r.runningValue)} EGP</td>
-                     </tr>
-                   `).join('')
+                   card.rows.map((r) => {
+                     const rowWh = AWADENO.warehouses.find((w) => w.id === r.warehouseId);
+                     const whDisplay = rowWh
+                       ? [showWhCode ? rowWh.code : '', showWhName ? rowWh.name : ''].filter(Boolean).join(' - ')
+                       : r.warehouseName;
+                     return `
+                       <tr style="cursor:pointer;" title="${isAr ? 'اضغط لفتح تبويب الحركة والاطلاع عليها' : 'Click to open movement tab'}" onclick="if('${escHtml(r.docNo)}'!=='OPEN'){openMovementTabFromReport('${escHtml(r.id)}');}">
+                         <td style="white-space:nowrap;">${escHtml(r.date)}</td>
+                         <td style="white-space:nowrap;"><strong>${escHtml(r.docNo)}</strong></td>
+                         <td>${escHtml(r.docLabel)}</td>
+                         ${(showWhCode || showWhName) ? `<td>${escHtml(whDisplay || '-')}</td>` : ''}
+                         <td>${escHtml(r.partnerName)} ${r.notes ? `— ${escHtml(r.notes)}` : ''}</td>
+                         <td style="color:#10b981;font-weight:700;white-space:nowrap;">${r.qtyIn > 0 ? `${fmtNum(r.qtyIn, 2)} ${escHtml(card.item.unit || '')}` : '—'}</td>
+                         <td style="color:#ef4444;font-weight:700;white-space:nowrap;">${r.qtyOut > 0 ? `${fmtNum(r.qtyOut, 2)} ${escHtml(card.item.unit || '')}` : '—'}</td>
+                         <td style="font-weight:800;color:#0284c7;white-space:nowrap;">${fmtNum(r.runningQty, 2)} <span style="font-size:0.75rem;opacity:0.8;">${escHtml(card.item.unit || '')}</span></td>
+                         <td style="font-weight:700;color:#10b981;white-space:nowrap;">${fmtNum(r.runningValue)} EGP</td>
+                       </tr>
+                     `;
+                   }).join('')
                  }
                </tbody>
              </table>
@@ -4046,9 +4107,26 @@ function renderItemCardReportView() {
          </div>
 
          <div class="aw-kpi-grid" style="margin-bottom:14px;">
-           <div class="aw-kpi-card"><div class="aw-kpi-label">${isAr ? 'عدد الحركات' : 'Transactions'}</div><div class="aw-kpi-val">${ledger.rows.length}</div></div>
-           <div class="aw-kpi-card"><div class="aw-kpi-label">${isAr ? 'إجمالي الوارد (كمية / قيمة)' : 'Total In'}</div><div class="aw-kpi-val" style="color:#10b981;">+${fmtNum(ledger.totalInQty, 2)} (${fmtNum(ledger.totalInVal)})</div></div>
-           <div class="aw-kpi-card"><div class="aw-kpi-label">${isAr ? 'إجمالي المنصرف (كمية / قيمة)' : 'Total Out'}</div><div class="aw-kpi-val" style="color:#ef4444;">-${fmtNum(ledger.totalOutQty, 2)} (${fmtNum(ledger.totalOutVal)})</div></div>
+           <div class="aw-kpi-card">
+             <div class="aw-kpi-label">${isAr ? 'عدد الحركات' : 'Transactions'}</div>
+             <div class="aw-kpi-val">${ledger.rows.length}</div>
+           </div>
+           <div class="aw-kpi-card" style="border-inline-start:4px solid #10b981;">
+             <div class="aw-kpi-label">${isAr ? 'إجمالي الوارد (كمية بالوحدة)' : 'Total In (Qty)'}</div>
+             <div class="aw-kpi-val" style="color:#10b981;">+${fmtNum(ledger.totalInQty, 2)} <span style="font-size:0.8rem;opacity:0.85;">${escHtml(f.itemId !== 'ALL' ? (AWADENO.items.find(x => x.id === f.itemId)?.unit || (isAr ? 'وحدة' : 'Unit')) : (isAr ? 'وحدة' : 'Units'))}</span></div>
+           </div>
+           <div class="aw-kpi-card" style="border-inline-start:4px solid #059669;">
+             <div class="aw-kpi-label">${isAr ? 'إجمالي قيمة الوارد (EGP)' : 'Total In Value (EGP)'}</div>
+             <div class="aw-kpi-val" style="color:#10b981;">${fmtNum(ledger.totalInVal, 2)} EGP</div>
+           </div>
+           <div class="aw-kpi-card" style="border-inline-start:4px solid #ef4444;">
+             <div class="aw-kpi-label">${isAr ? 'إجمالي المنصرف (كمية بالوحدة)' : 'Total Out (Qty)'}</div>
+             <div class="aw-kpi-val" style="color:#ef4444;">-${fmtNum(ledger.totalOutQty, 2)} <span style="font-size:0.8rem;opacity:0.85;">${escHtml(f.itemId !== 'ALL' ? (AWADENO.items.find(x => x.id === f.itemId)?.unit || (isAr ? 'وحدة' : 'Unit')) : (isAr ? 'وحدة' : 'Units'))}</span></div>
+           </div>
+           <div class="aw-kpi-card" style="border-inline-start:4px solid #dc2626;">
+             <div class="aw-kpi-label">${isAr ? 'إجمالي قيمة المنصرف (EGP)' : 'Total Out Value (EGP)'}</div>
+             <div class="aw-kpi-val" style="color:#ef4444;">${fmtNum(ledger.totalOutVal, 2)} EGP</div>
+           </div>
          </div>
 
          ${isDetailed ? `
@@ -4061,9 +4139,9 @@ function renderItemCardReportView() {
                    <th>${isAr ? 'نوع الحركة' : 'Type'}</th>
                    <th>${isAr ? 'المخزن' : 'Warehouse'}</th>
                    <th>${isAr ? 'الصنف' : 'Item'}</th>
-                   <th>${isAr ? 'الكمية' : 'Qty'}</th>
-                   <th>${isAr ? 'السعر' : 'Price'}</th>
-                   <th>${isAr ? 'الإجمالي' : 'Total'}</th>
+                   <th>${isAr ? 'الكمية والوحدة' : 'Qty & Unit'}</th>
+                   <th>${isAr ? 'سعر الوحدة' : 'Unit Price'}</th>
+                   <th>${isAr ? 'القيمة الإجمالية (EGP)' : 'Total Value (EGP)'}</th>
                    <th>${isAr ? 'تفاصيل بيان الحركة' : 'Movement Statement Details'}</th>
                  </tr>
                </thead>
@@ -4076,9 +4154,9 @@ function renderItemCardReportView() {
                        <td>${escHtml(r.docLabel)}</td>
                        <td>${escHtml(r.warehouseName)}</td>
                        <td>${escHtml(r.itemName)}</td>
-                       <td style="font-weight:700;color:${r.effect > 0 ? '#10b981' : (r.effect < 0 ? '#ef4444' : 'inherit')};">${r.effect > 0 ? '+' : (r.effect < 0 ? '-' : '')}${fmtNum(r.qty, 2)}</td>
-                       <td>${fmtNum(r.unitPrice)}</td>
-                       <td style="font-weight:700;">${fmtNum(r.totalValue)}</td>
+                       <td style="font-weight:700;white-space:nowrap;color:${r.effect > 0 ? '#10b981' : (r.effect < 0 ? '#ef4444' : 'inherit')};">${r.effect > 0 ? '+' : (r.effect < 0 ? '-' : '')}${fmtNum(r.qty, 2)} <span style="font-size:0.75rem;opacity:0.85;">${escHtml(AWADENO.items.find(x => x.id === r.itemId)?.unit || '')}</span></td>
+                       <td style="white-space:nowrap;">${fmtNum(r.unitPrice)}</td>
+                       <td style="font-weight:800;white-space:nowrap;color:#0284c7;">${fmtNum(r.totalValue)} EGP</td>
                        <td style="white-space:normal;min-width:220px;">${escHtml(r.statementDetail)}</td>
                      </tr>
                    `).join('')
@@ -4090,11 +4168,11 @@ function renderItemCardReportView() {
            <div style="overflow-x:auto;">
              <h4 style="margin:0 0 8px 0;">📑 ${isAr ? 'ملخص الأرصدة والتقييم المخزني المختصر' : 'Summary Stock Valuation'}</h4>
              <table class="aw-table">
-               <thead><tr><th>${isAr ? 'الكود' : 'Code'}</th><th>${isAr ? 'الصنف' : 'Item'}</th><th>${isAr ? 'الرصيد الحالي' : 'Current Qty'}</th><th>${isAr ? 'متوسط التكلفة' : 'Avg Cost'}</th><th>${isAr ? 'إجمالي القيمة' : 'Total Value'}</th></tr></thead>
+               <thead><tr><th>${isAr ? 'الكود' : 'Code'}</th><th>${isAr ? 'الصنف' : 'Item'}</th><th>${isAr ? 'الرصيد بالوحدة' : 'Qty & Unit'}</th><th>${isAr ? 'متوسط التكلفة' : 'Avg Cost'}</th><th>${isAr ? 'قيمة الرصيد (EGP)' : 'Balance Value (EGP)'}</th></tr></thead>
                <tbody>
                  ${AWADENO.items.map((it) => {
                    const s = itemSummary[it.id] || { qty: 0, avgCost: 0, totalCost: 0 };
-                   return `<tr><td><strong>${escHtml(it.code)}</strong></td><td>${escHtml(it.name)}</td><td>${fmtNum(s.qty, 2)}</td><td>${fmtNum(s.avgCost, 4)}</td><td style="font-weight:800;">${fmtNum(s.totalCost)} EGP</td></tr>`;
+                   return `<tr><td><strong>${escHtml(it.code)}</strong></td><td>${escHtml(it.name)}</td><td style="font-weight:700;color:#0284c7;">${fmtNum(s.qty, 2)} <span style="font-size:0.78rem;opacity:0.85;">${escHtml(it.unit || '')}</span></td><td>${fmtNum(s.avgCost, 4)}</td><td style="font-weight:800;color:#10b981;">${fmtNum(s.totalCost)} EGP</td></tr>`;
                  }).join('')}
                </tbody>
              </table>
@@ -4421,20 +4499,14 @@ function renderWarehouseReportsSection() {
      if (!AWADENO.subTabs.warehouseReportType) AWADENO.subTabs.warehouseReportType = 'all_stock';
      const wType = AWADENO.subTabs.warehouseReportType;
      return `
-       <div class="aw-card" style="padding:16px;margin-bottom:14px;">
-         <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;">
-           <div>
-             <h3 style="margin:0 0 3px 0;">📦 ${isAr ? 'تقارير المخازن والأصناف' : 'Warehouse & Inventory Reports'}</h3>
-             <p style="margin:0;opacity:0.75;font-size:0.82rem;">${isAr ? 'جميع تقارير المخازن في مكان واحد منظم بدون تكرار' : 'All inventory reports organized in one place'}</p>
-           </div>
-           <div style="display:flex;gap:6px;flex-wrap:wrap;">
+       <div class="aw-card" style="padding:12px 16px;margin-bottom:14px;">
+         <div style="display:flex;justify-content:flex-start;align-items:center;flex-wrap:wrap;gap:6px;">
              <button type="button" class="aw-btn-sm ${wType === 'all_stock' ? 'aw-btn-primary' : ''}" onclick="AWADENO.subTabs.warehouseReportType='all_stock'; renderApp();">📦 ${isAr ? 'تقرير المخازن الشامل' : 'Full Stock Ledger'}</button>
              <button type="button" class="aw-btn-sm ${wType === 'item_card' ? 'aw-btn-primary' : ''}" onclick="AWADENO.subTabs.warehouseReportType='item_card'; renderApp();">📋 ${isAr ? 'كشف حركة صنف' : 'Item Card'}</button>
              <button type="button" class="aw-btn-sm ${wType === 'sales_rank' ? 'aw-btn-primary' : ''}" onclick="AWADENO.subTabs.warehouseReportType='sales_rank'; renderApp();">📊 ${isAr ? 'أكثر وأقل مبيعات (كمية وقيمة)' : 'Sales Qty & Value'}</button>
              <button type="button" class="aw-btn-sm ${wType === 'turnover' ? 'aw-btn-primary' : ''}" onclick="AWADENO.subTabs.warehouseReportType='turnover'; renderApp();">🔄 ${isAr ? 'معدل الدوران (سريع / بطيء)' : 'Turnover (Fast/Slow)'}</button>
              <button type="button" class="aw-btn-sm ${wType === 'profitability' ? 'aw-btn-primary' : ''}" onclick="AWADENO.subTabs.warehouseReportType='profitability'; renderApp();">💎 ${isAr ? 'ربحية الأصناف (أكثر / أقل)' : 'Item Profitability'}</button>
              <button type="button" class="aw-btn-sm ${wType === 'stagnant' ? 'aw-btn-primary' : ''}" onclick="AWADENO.subTabs.warehouseReportType='stagnant'; renderApp();">🧊 ${isAr ? 'الرواكد' : 'Stagnant'}</button>
-           </div>
          </div>
        </div>
        ${wType === 'item_card' ? renderItemCardReportView() : ''}
@@ -4724,13 +4796,13 @@ function renderWarehouseReportsSection() {
              <p style="margin:0;opacity:0.75;font-size:0.82rem;">${isAr ? 'كشف حساب، ميزان المراجعة، قائمة الدخل، المركز المالي، والتدفقات النقدية' : 'Account statement, trial balance, income statement, balance sheet & cash flows'}</p>
            </div>
            <div style="display:flex;gap:6px;flex-wrap:wrap;">
-             <button type="button" class="aw-btn-sm ${fType === 'account_stmt' ? 'aw-btn-primary' : ''}" data-aw-fin-type="account_stmt">📑 ${isAr ? 'تقرير كشف حساب' : 'Account Statement'}</button>
-             <button type="button" class="aw-btn-sm ${fType === 'trial_balance' ? 'aw-btn-primary' : ''}" data-aw-fin-type="trial_balance">⚖️ ${isAr ? 'ميزان المراجعة' : 'Trial Balance'}</button>
-             <button type="button" class="aw-btn-sm ${fType === 'income' ? 'aw-btn-primary' : ''}" data-aw-fin-type="income">📊 ${isAr ? 'قائمة الدخل' : 'Income Statement'}</button>
-             <button type="button" class="aw-btn-sm ${fType === 'balance' ? 'aw-btn-primary' : ''}" data-aw-fin-type="balance">🏛️ ${isAr ? 'المركز المالي' : 'Balance Sheet'}</button>
-             <button type="button" class="aw-btn-sm ${fType === 'cashflow' ? 'aw-btn-primary' : ''}" data-aw-fin-type="cashflow">💸 ${isAr ? 'التدفقات النقدية' : 'Cash Flows'}</button>
-             <button type="button" class="aw-btn-sm ${fType === 'ar_aging' ? 'aw-btn-primary' : ''}" data-aw-fin-type="ar_aging">⏳ ${isAr ? 'أعمار الديون (المبيعات)' : 'AR Aging'}</button>
-             <button type="button" class="aw-btn-sm ${fType === 'ap_payables' ? 'aw-btn-primary' : ''}" data-aw-fin-type="ap_payables">🧾 ${isAr ? 'مستحقات فواتير المشتريات' : 'AP Invoices'}</button>
+             <button type="button" class="aw-btn-sm ${fType === 'account_stmt' ? 'aw-btn-primary' : ''}" onclick="AWADENO.subTabs.reports='financial_reports'; AWADENO.subTabs.financialReportType='account_stmt'; renderApp();">📑 ${isAr ? 'تقرير كشف حساب' : 'Account Statement'}</button>
+             <button type="button" class="aw-btn-sm ${fType === 'trial_balance' ? 'aw-btn-primary' : ''}" onclick="AWADENO.subTabs.reports='financial_reports'; AWADENO.subTabs.financialReportType='trial_balance'; renderApp();">⚖️ ${isAr ? 'ميزان المراجعة' : 'Trial Balance'}</button>
+             <button type="button" class="aw-btn-sm ${fType === 'income' ? 'aw-btn-primary' : ''}" onclick="AWADENO.subTabs.reports='financial_reports'; AWADENO.subTabs.financialReportType='income'; renderApp();">📊 ${isAr ? 'قائمة الدخل' : 'Income Statement'}</button>
+             <button type="button" class="aw-btn-sm ${fType === 'balance' ? 'aw-btn-primary' : ''}" onclick="AWADENO.subTabs.reports='financial_reports'; AWADENO.subTabs.financialReportType='balance'; renderApp();">🏛️ ${isAr ? 'المركز المالي' : 'Balance Sheet'}</button>
+             <button type="button" class="aw-btn-sm ${fType === 'cashflow' ? 'aw-btn-primary' : ''}" onclick="AWADENO.subTabs.reports='financial_reports'; AWADENO.subTabs.financialReportType='cashflow'; renderApp();">💸 ${isAr ? 'التدفقات النقدية' : 'Cash Flows'}</button>
+             <button type="button" class="aw-btn-sm ${fType === 'ar_aging' ? 'aw-btn-primary' : ''}" onclick="AWADENO.subTabs.reports='financial_reports'; AWADENO.subTabs.financialReportType='ar_aging'; renderApp();">⏳ ${isAr ? 'أعمار الديون (المبيعات)' : 'AR Aging'}</button>
+             <button type="button" class="aw-btn-sm ${fType === 'ap_payables' ? 'aw-btn-primary' : ''}" onclick="AWADENO.subTabs.reports='financial_reports'; AWADENO.subTabs.financialReportType='ap_payables'; renderApp();">🧾 ${isAr ? 'مستحقات فواتير المشتريات' : 'AP Invoices'}</button>
            </div>
          </div>
        </div>
@@ -4798,22 +4870,20 @@ function renderWarehouseReportsSection() {
      const isStkDet = AWADENO.stockLedgerFilters.mode === 'DETAILED';
 
      return `
-       <div class="aw-card" style="padding:18px;margin-bottom:14px;">
-         <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:12px;">
-           <h2 style="margin:0;">📈 ${isAr ? 'مركز التقارير الشاملة' : 'Comprehensive Reports Center'}</h2>
-           <div style="display:flex;gap:6px;flex-wrap:wrap;">
-             <button type="button" class="aw-btn-sm ${isFinDet ? 'aw-btn-primary' : ''}" data-aw-fin-detail="DETAILED">📊 ${isAr ? 'مالي تفصيلي' : 'Financial Detailed'}</button>
-             <button type="button" class="aw-btn-sm ${!isFinDet ? 'aw-btn-primary' : ''}" data-aw-fin-detail="SUMMARY">📑 ${isAr ? 'مالي مختصر' : 'Financial Summary'}</button>
-             <button type="button" class="aw-btn-sm ${isStkDet ? 'aw-btn-primary' : ''}" data-aw-stk-detail="DETAILED">📦 ${isAr ? 'مخزني تفصيلي' : 'Stock Detailed'}</button>
-             <button type="button" class="aw-btn-sm ${!isStkDet ? 'aw-btn-primary' : ''}" data-aw-stk-detail="SUMMARY">🗂️ ${isAr ? 'مخزني مختصر' : 'Stock Summary'}</button>
-             <button type="button" class="aw-btn-sm aw-btn-success" onclick="printActiveReportView()">🖨️ ${isAr ? 'طباعة التقرير' : 'Print Report'}</button>
+       <div class="aw-card" style="padding:14px 16px;margin-bottom:14px;">
+         <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">
+           <div style="display:flex;gap:8px;flex-wrap:wrap;">
+             <button type="button" class="aw-btn ${sub === 'hub' ? 'aw-btn-primary' : 'aw-btn-outline'}" onclick="AWADENO.subTabs.reports='hub'; renderApp();">🏠 ${isAr ? 'نظرة عامة' : 'Overview'}</button>
+             <button type="button" class="aw-btn ${sub === 'warehouse_reports' ? 'aw-btn-primary' : 'aw-btn-outline'}" onclick="AWADENO.subTabs.reports='warehouse_reports'; renderApp();">📦 ${isAr ? 'تقرير المخازن' : 'Warehouse Reports'}</button>
+             <button type="button" class="aw-btn ${sub === 'financial_reports' ? 'aw-btn-primary' : 'aw-btn-outline'}" onclick="AWADENO.subTabs.reports='financial_reports'; renderApp();">💼 ${isAr ? 'تقرير المالية' : 'Financial Reports'}</button>
            </div>
-         </div>
-
-         <div style="display:flex;gap:8px;flex-wrap:wrap;">
-           <button type="button" class="aw-btn ${sub === 'hub' ? 'aw-btn-primary' : 'aw-btn-outline'}" onclick="switchSubTab('reports','hub')">🏠 ${isAr ? 'نظرة عامة' : 'Overview'}</button>
-           <button type="button" class="aw-btn ${sub === 'warehouse_reports' ? 'aw-btn-primary' : 'aw-btn-outline'}" onclick="switchSubTab('reports','warehouse_reports')">📦 ${isAr ? 'تقرير المخازن' : 'Warehouse Reports'}</button>
-           <button type="button" class="aw-btn ${sub === 'financial_reports' ? 'aw-btn-primary' : 'aw-btn-outline'}" onclick="switchSubTab('reports','financial_reports')">💼 ${isAr ? 'تقرير المالية' : 'Financial Reports'}</button>
+           <div style="display:flex;gap:6px;flex-wrap:wrap;">
+             <button type="button" class="aw-btn-sm ${isFinDet ? 'aw-btn-primary' : ''}" onclick="AWADENO.financialReportMode='DETAILED'; AWADENO.incomeFilters.detailLevel='DETAILED'; renderApp();">📊 ${isAr ? 'مالي تفصيلي' : 'Financial Detailed'}</button>
+             <button type="button" class="aw-btn-sm ${!isFinDet ? 'aw-btn-primary' : ''}" onclick="AWADENO.financialReportMode='SUMMARY'; AWADENO.incomeFilters.detailLevel='SUMMARY'; renderApp();">📑 ${isAr ? 'مالي مختصر' : 'Financial Summary'}</button>
+             <button type="button" class="aw-btn-sm ${isStkDet ? 'aw-btn-primary' : ''}" onclick="AWADENO.stockLedgerFilters.mode='DETAILED'; renderApp();">📦 ${isAr ? 'مخزني تفصيلي' : 'Stock Detailed'}</button>
+             <button type="button" class="aw-btn-sm ${!isStkDet ? 'aw-btn-primary' : ''}" onclick="AWADENO.stockLedgerFilters.mode='SUMMARY'; renderApp();">🗂️ ${isAr ? 'مخزني مختصر' : 'Stock Summary'}</button>
+             <button type="button" class="aw-btn-sm aw-btn-success" onclick="printActiveReportView()">🖨️ ${isAr ? 'طباعة' : 'Print'}</button>
+           </div>
          </div>
        </div>
 
@@ -10313,5 +10383,3 @@ function renderWarehouseReportsSection() {
    }, true);
 
    export { AWADENO, renderApp, computeAccountStatement, computeStatementOfCashFlows, computeIncomeStatement, computeBalanceSheet };
-   
- analyzed in code
