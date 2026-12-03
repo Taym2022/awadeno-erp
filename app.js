@@ -4507,7 +4507,6 @@ function renderWarehouseReportsSection() {
              <button type="button" class="aw-btn-sm ${wType === 'turnover' ? 'aw-btn-primary' : ''}" onclick="AWADENO.subTabs.warehouseReportType='turnover'; renderApp();">🔄 ${isAr ? 'معدل الدوران (سريع / بطيء)' : 'Turnover (Fast/Slow)'}</button>
              <button type="button" class="aw-btn-sm ${wType === 'profitability' ? 'aw-btn-primary' : ''}" onclick="AWADENO.subTabs.warehouseReportType='profitability'; renderApp();">💎 ${isAr ? 'ربحية الأصناف (أكثر / أقل)' : 'Item Profitability'}</button>
              <button type="button" class="aw-btn-sm ${wType === 'stagnant' ? 'aw-btn-primary' : ''}" onclick="AWADENO.subTabs.warehouseReportType='stagnant'; renderApp();">🧊 ${isAr ? 'الرواكد' : 'Stagnant'}</button>
-           </div>
          </div>
        </div>
        ${wType === 'item_card' ? renderItemCardReportView() : ''}
@@ -10384,5 +10383,3 @@ function renderWarehouseReportsSection() {
    }, true);
 
    export { AWADENO, renderApp, computeAccountStatement, computeStatementOfCashFlows, computeIncomeStatement, computeBalanceSheet };
-   
- analyzed in code
