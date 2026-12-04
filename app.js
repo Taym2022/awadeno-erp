@@ -5902,7 +5902,7 @@ function renderWarehouseReportsSection() {
        actions: {
          create: true, edit: true, delete: true, approve: true, sync: true, export: true, audit_view: true, settings_manage: true,
          mfg_manage: true, hospital_manage: true, pharmacy_manage: true, shop_manage: true, mall_manage: true, cost_center_manage: true, print: true, edit_after_post: true, delete_after_post: true, print_logo_manage: true, change_own_password: true, change_others_password: true,
-         prevent_zero_stock_out: true, prevent_zero_cash_out: true, report_export_print: true
+         prevent_zero_stock_out: true, prevent_zero_cash_out: true, report_export_print: true, move_coa_account: true
        }
      },
      ACCOUNTANT: {
@@ -5912,7 +5912,7 @@ function renderWarehouseReportsSection() {
        actions: {
          create: true, edit: true, delete: false, approve: true, sync: true, export: true, audit_view: true, settings_manage: false,
          mfg_manage: true, hospital_manage: true, pharmacy_manage: true, shop_manage: true, mall_manage: true, print: true, edit_after_post: true, delete_after_post: true, print_logo_manage: true, change_own_password: true, change_others_password: true,
-         prevent_zero_stock_out: true, prevent_zero_cash_out: true, report_export_print: true
+         prevent_zero_stock_out: true, prevent_zero_cash_out: true, report_export_print: true, move_coa_account: true
        }
      },
      TREASURY: {
@@ -6267,6 +6267,7 @@ function renderWarehouseReportsSection() {
                  <label style="color:#f59e0b;font-weight:700;"><input id="act-no-zero-stk" type="checkbox" ${currentActs.prevent_zero_stock_out !== false ? 'checked' : ''} /> ${AWADENO.lang === 'ar' ? 'منع الصرف/البيع من المخزن والرصيد صفر' : 'Block Zero-Stock Issue/Sale'}</label>
                  <label style="color:#f59e0b;font-weight:700;"><input id="act-no-zero-cash" type="checkbox" ${currentActs.prevent_zero_cash_out !== false ? 'checked' : ''} /> ${AWADENO.lang === 'ar' ? 'منع الصرف من الخزينة والرصيد صفر' : 'Block Zero-Cash Payment'}</label>
                  <label style="color:#0284c7;font-weight:700;"><input id="act-rep-exp-prt" type="checkbox" ${currentActs.report_export_print !== false ? 'checked' : ''} /> ${AWADENO.lang === 'ar' ? 'تصدير أكسل وطباعة أي تقرير (مفصل ومختصر)' : 'Export Excel & Print Any Report (Detailed/Summary)'}</label>
+                 <label style="color:#10b981;font-weight:700;"><input id="act-move-coa" type="checkbox" ${currentActs.move_coa_account !== false ? 'checked' : ''} /> ${AWADENO.lang === 'ar' ? 'نقل وتحريك الحسابات بعد التكويد في دليل الحسابات' : 'Move / Re-parent COA Accounts After Coding'}</label>
                </div>
              </div>
    
@@ -6319,7 +6320,8 @@ function renderWarehouseReportsSection() {
          change_others_password: $('act-pwd-oth').checked,
          prevent_zero_stock_out: $('act-no-zero-stk') ? $('act-no-zero-stk').checked : true,
          prevent_zero_cash_out: $('act-no-zero-cash') ? $('act-no-zero-cash').checked : true,
-         report_export_print: $('act-rep-exp-prt') ? $('act-rep-exp-prt').checked : true
+         report_export_print: $('act-rep-exp-prt') ? $('act-rep-exp-prt').checked : true,
+         move_coa_account: $('act-move-coa') ? $('act-move-coa').checked : true
        }
      });
      if (ok) closeAwadenoModal();
@@ -8344,6 +8346,11 @@ function renderWarehouseReportsSection() {
            <td style="font-weight:700;">${fmtNum(balVal)}</td>
            <td style="display:flex;gap:5px;flex-wrap:wrap;" onclick="event.stopPropagation()">
              ${canEditRecord(false) ? `<button type=\"button\" class=\"aw-btn-sm\" onclick=\"editCoaAccountModal('${escHtml(acc.code)}')\">✏️ ${isAr ? 'تعديل' : 'Edit'}</button>` : ''}
+             ${hasActionPermission('move_coa_account') ? `
+               <button type="button" class="aw-btn-sm aw-btn-success" title="${isAr ? 'نقل الحساب إلى أي فرع أو حساب أب آخر' : 'Move account to another parent'}" onclick="openMoveCoaAccountModal('${escHtml(acc.code)}')">🔀 ${isAr ? 'نقل' : 'Move'}</button>
+               ${acc.parentCode ? `<button type="button" class="aw-btn-sm" title="${isAr ? 'رفع مستوى الحساب لأعلى (فك التبعية مستوى واحد)' : 'Promote level up'}" onclick="moveCoaAccountQuickStep('${escHtml(acc.code)}','OUTDENT')">⬆️</button>` : ''}
+               <button type="button" class="aw-btn-sm" title="${isAr ? 'إدراج تحت الحساب السابق في الشجرة' : 'Indent under previous sibling'}" onclick="moveCoaAccountQuickStep('${escHtml(acc.code)}','INDENT')">⬇️</button>
+             ` : ''}
              <button type=\"button\" class=\"aw-btn-sm aw-btn-primary\" onclick=\"openAddAccountModal('${escHtml(acc.code)}', '${escHtml(acc.category)}', '${escHtml(acc.normal_balance)}')\">➕ ${isAr ? 'تكويد تحته' : 'Add Under'}</button>
              <button type=\"button\" class=\"aw-btn-sm\" onclick=\"openAccountStatement('${escHtml(acc.code)}')\">📑 ${isAr ? 'تقرير' : 'Report'}</button>
              ${canDeleteRecord(false) ? `<button type=\"button\" class=\"aw-btn-sm aw-btn-danger\" onclick=\"deleteCoaAccount('${escHtml(acc.code)}')\">🗑️</button>` : ''}
@@ -9365,6 +9372,192 @@ function renderWarehouseReportsSection() {
    }
 
    // Editable COA account code & metadata
+   
+   function isDescendantAccount(candidateParentCode, targetAccountCode) {
+     const target = String(targetAccountCode || '').trim();
+     let curCode = String(candidateParentCode || '').trim();
+     const seen = new Set();
+     while (curCode && !seen.has(curCode)) {
+       if (curCode === target) return true;
+       seen.add(curCode);
+       const node = AWADENO.accounts.find((a) => String(a.code) === curCode);
+       curCode = node ? String(node.parentCode || '').trim() : '';
+     }
+     return false;
+   }
+
+   window.openMoveCoaAccountModal = function (code) {
+     if (!guardAction('move_coa_account', 'نقل وتحريك الحساب في دليل الحسابات')) return;
+     const acc = AWADENO.accounts.find((a) => String(a.code) === String(code));
+     if (!acc) return;
+     const isAr = AWADENO.lang === 'ar';
+     const currentParent = acc.parentCode ? AWADENO.accounts.find((p) => String(p.code) === String(acc.parentCode)) : null;
+
+     const eligibleParents = [...AWADENO.accounts]
+       .filter((x) => String(x.code) !== String(acc.code) && !isDescendantAccount(x.code, acc.code))
+       .sort((a, b) => String(a.code).localeCompare(String(b.code)));
+
+     const root = ensureModalContainer();
+     root.innerHTML = `
+       <div style="position:fixed;inset:0;background:rgba(0,0,0,0.65);display:flex;align-items:center;justify-content:center;z-index:9999;padding:14px;">
+         <div class="aw-card" style="width:100%;max-width:520px;max-height:92vh;overflow-y:auto;padding:20px;border-top:4px solid #10b981;">
+           <h3 style="margin:0 0 8px 0;">🔀 ${isAr ? 'نقل / تحريك حساب داخل شجرة الحسابات' : 'Move / Re-parent Account in COA Tree'}</h3>
+           <div style="padding:10px 12px;border-radius:8px;background:var(--bg-kpi);margin-bottom:12px;font-size:0.83rem;display:grid;gap:4px;">
+             <div><strong>${isAr ? 'الحساب المراد نقله:' : 'Account to Move:'}</strong> ${escHtml(acc.code)} — ${escHtml(isAr ? acc.name_ar : acc.name_en)}</div>
+             <div><strong>${isAr ? 'الموقع الحالي:' : 'Current Parent:'}</strong> ${escHtml(currentParent ? getAccountPathLabel(currentParent.code) : (isAr ? 'حساب رئيسي (Root)' : 'Root Account'))}</div>
+           </div>
+
+           <div style="display:grid;gap:12px;">
+             <div>
+               <label style="display:block;font-size:0.8rem;font-weight:700;margin-bottom:4px;">${isAr ? 'اختر الحساب الأب الجديد (الوجهة في الشجرة):' : 'Select New Parent Account (Destination):'}</label>
+               <select id="move-acc-parent" class="aw-input" onchange="if($('move-acc-auto-recode')?.checked){$('move-acc-new-code').value=suggestNextChildCode(this.value);}">
+                 <option value="" ${!acc.parentCode ? 'selected' : ''}>${isAr ? '🌳 نقل إلى المستوى الرئيسي (بدون أب)' : '🌳 Move to Root Level (No Parent)'}</option>
+                 ${eligibleParents.map((p) => {
+                   const d = getAccountDepth(p.code);
+                   const pad = d > 0 ? ('　'.repeat(d) + '└── ') : '🌳 ';
+                   return `<option value="${escHtml(p.code)}" ${String(acc.parentCode || '') === String(p.code) ? 'selected' : ''}>${pad}${escHtml(p.code)} — ${escHtml(isAr ? p.name_ar : p.name_en)}</option>`;
+                 }).join('')}
+               </select>
+             </div>
+
+             <div style="padding:10px 12px;border-radius:8px;border:1px solid var(--border);display:grid;gap:8px;">
+               <label style="font-size:0.82rem;font-weight:700;cursor:pointer;">
+                 <input id="move-acc-auto-recode" type="checkbox" onchange="if(this.checked){$('move-acc-new-code').value=suggestNextChildCode($('move-acc-parent').value);}else{$('move-acc-new-code').value='${escHtml(acc.code)}';}" />
+                 ${isAr ? 'توليد كود تسلسلي جديد تلقائيًا تحت الفرع الجديد (مع ترحيل كافة القيود والسندات للكود الجديد)' : 'Auto-generate sequential code under new parent (updates all journals & vouchers)'}
+               </label>
+               <div>
+                 <label style="display:block;font-size:0.78rem;margin-bottom:4px;">${isAr ? 'كود الحساب بعد النقل (يمكنك الإبقاء على الكود الحالي أو تعديله):' : 'Account Code After Move:'}</label>
+                 <input id="move-acc-new-code" class="aw-input" value="${escHtml(acc.code)}" />
+               </div>
+             </div>
+
+             <label style="font-size:0.82rem;">
+               <input id="move-acc-inherit-nature" type="checkbox" checked />
+               ${isAr ? 'مواءمة التصنيف والطبيعة المحاسبية (مدين/دائن) مع الحساب الأب الجديد تلقائيًا' : 'Align account category & normal balance (Debit/Credit) with new parent'}
+             </label>
+           </div>
+
+           <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:16px;">
+             <button type="button" class="aw-btn aw-btn-outline" onclick="closeAwadenoModal()">${t('cancelBtn')}</button>
+             <button type="button" class="aw-btn aw-btn-success" onclick="submitMoveCoaAccount('${escHtml(acc.code)}')">🔀 ${isAr ? 'تأكيد نقل الحساب' : 'Confirm Move'}</button>
+           </div>
+         </div>
+       </div>
+     `;
+   };
+
+   window.submitMoveCoaAccount = function (oldCode) {
+     if (!guardAction('move_coa_account', 'نقل وتحريك الحساب في دليل الحسابات')) return;
+     const isAr = AWADENO.lang === 'ar';
+     const idx = AWADENO.accounts.findIndex((a) => String(a.code) === String(oldCode));
+     if (idx < 0) return;
+
+     const newParentCode = String($('move-acc-parent')?.value || '').trim();
+     const newCode = String($('move-acc-new-code')?.value || '').trim() || String(oldCode);
+     const inheritNature = $('move-acc-inherit-nature') ? Boolean($('move-acc-inherit-nature').checked) : true;
+
+     if (newParentCode === String(oldCode) || isDescendantAccount(newParentCode, oldCode)) {
+       return alert(isAr ? '⛔ لا يمكن نقل الحساب تحت نفسه أو تحت أحد فروعه.' : '⛔ Cannot move an account under itself or its own sub-branch.');
+     }
+     if (newCode !== String(oldCode) && AWADENO.accounts.some((a) => String(a.code).toLowerCase() === newCode.toLowerCase())) {
+       return alert(isAr ? '⚠️ الكود الجديد مستخدم بالفعل لحساب آخر.' : '⚠️ New account code is already in use.');
+     }
+
+     const prev = AWADENO.accounts[idx];
+     const oldParentLabel = prev.parentCode ? getAccountName(prev.parentCode) : (isAr ? 'رئيسي' : 'Root');
+     const newParentAcc = newParentCode ? AWADENO.accounts.find((p) => String(p.code) === newParentCode) : null;
+     const newParentLabel = newParentAcc ? getAccountName(newParentAcc.code) : (isAr ? 'رئيسي' : 'Root');
+
+     AWADENO.accounts[idx] = {
+       ...prev,
+       code: newCode,
+       parentCode: newParentCode,
+       category: (inheritNature && newParentAcc) ? newParentAcc.category : prev.category,
+       sub_category: (inheritNature && newParentAcc) ? newParentAcc.sub_category : prev.sub_category,
+       normal_balance: (inheritNature && newParentAcc) ? newParentAcc.normal_balance : prev.normal_balance
+     };
+
+     if (newCode !== String(oldCode)) {
+       AWADENO.accounts.forEach((a) => {
+         if (String(a.parentCode || '') === String(oldCode)) a.parentCode = newCode;
+       });
+       AWADENO.journalEntries.forEach((je) => {
+         je.lines.forEach((l) => {
+           if (String(l.accountCode) === String(oldCode)) l.accountCode = newCode;
+         });
+       });
+       AWADENO.cashVouchers.forEach((v) => {
+         if (String(v.treasuryAccount) === String(oldCode)) v.treasuryAccount = newCode;
+         if (String(v.contraAccount) === String(oldCode)) v.contraAccount = newCode;
+         if (Array.isArray(v.vchLines)) {
+           v.vchLines.forEach((vl) => {
+             if (String(vl.contraAccount) === String(oldCode)) vl.contraAccount = newCode;
+           });
+         }
+       });
+       (AWADENO.entities || []).forEach((e) => {
+         if (String(e.glAccountCode || '') === String(oldCode)) e.glAccountCode = newCode;
+       });
+       (AWADENO.warehouses || []).forEach((w) => {
+         if (String(w.glAccountCode || '') === String(oldCode)) w.glAccountCode = newCode;
+       });
+       if (String(AWADENO.statementFilters?.accountCode || '') === String(oldCode)) {
+         AWADENO.statementFilters.accountCode = newCode;
+       }
+     }
+
+     if (newParentCode && AWADENO.coaState?.collapsedParents) {
+       delete AWADENO.coaState.collapsedParents[newParentCode];
+     }
+
+     if (typeof recordRoleAudit === 'function') {
+       recordRoleAudit({
+         actionType: 'MOVE_COA_ACCOUNT',
+         targetUser: `${newCode} - ${prev.name_ar}`,
+         details: `Moved from [${oldParentLabel}] to [${newParentLabel}] (Code: ${oldCode} -> ${newCode})`
+       });
+       persistSystemUsers();
+     }
+
+     persistAllData();
+     closeAwadenoModal();
+     renderApp();
+   };
+
+   window.moveCoaAccountQuickStep = function (code, direction) {
+     if (!guardAction('move_coa_account', 'تحريك الحساب في دليل الحسابات')) return;
+     const acc = AWADENO.accounts.find((a) => String(a.code) === String(code));
+     if (!acc) return;
+
+     if (direction === 'OUTDENT') {
+       if (!acc.parentCode) return;
+       const parent = AWADENO.accounts.find((p) => String(p.code) === String(acc.parentCode));
+       acc.parentCode = parent ? String(parent.parentCode || '') : '';
+       persistAllData();
+       renderApp();
+       return;
+     }
+
+     if (direction === 'INDENT') {
+       const siblings = [...AWADENO.accounts]
+         .filter((a) => String(a.parentCode || '') === String(acc.parentCode || ''))
+         .sort((a, b) => String(a.code).localeCompare(String(b.code)));
+       const myIdx = siblings.findIndex((s) => String(s.code) === String(acc.code));
+       if (myIdx <= 0) {
+         return alert(AWADENO.lang === 'ar'
+           ? 'استخدم زر (🔀 نقل) لاختيار أي حساب أب في الشجرة.'
+           : 'Use the (🔀 Move) button to choose any parent account in the tree.');
+       }
+       const prevSibling = siblings[myIdx - 1];
+       acc.parentCode = String(prevSibling.code);
+       if (AWADENO.coaState?.collapsedParents) {
+         delete AWADENO.coaState.collapsedParents[String(prevSibling.code)];
+       }
+       persistAllData();
+       renderApp();
+     }
+   };
+
    window.editCoaAccountModal = function (code) {
      if (!guardAction('edit', 'تعديل تكويد الحساب')) return;
      const acc = AWADENO.accounts.find((a) => String(a.code) === String(code));
@@ -9442,6 +9635,9 @@ function renderWarehouseReportsSection() {
      if (idx < 0) return;
      const prev = AWADENO.accounts[idx];
      const parentCode = String($('edit-acc-parent').value || '').trim();
+     if (parentCode && (parentCode === String(oldCode) || isDescendantAccount(parentCode, oldCode))) {
+       return alert(isAr ? '⛔ لا يمكن جعل الحساب تابعًا لنفسه أو لأحد فروعه.' : '⛔ Cannot set parent to self or descendant.');
+     }
      const parentAcc = parentCode ? AWADENO.accounts.find((a) => String(a.code) === parentCode) : null;
 
      AWADENO.accounts[idx] = {
