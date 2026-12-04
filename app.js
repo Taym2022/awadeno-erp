@@ -1,5 +1,5 @@
 // =========================================================
-// AWADENO ERP - COMPLETE INTEGRATED MODULE BUNDLE (v14 - LINKED CODING + COST CENTERS + TYPE-AHEAD + INVOICE+JE PRINT)
+// AWADENO ERP - COMPLETE INTEGRATED MODULE BUNDLE (v15 - CONTRACTING + ACTIVITY CONTROLS + LINKED CODING + COST CENTERS)
 // =========================================================
 // ✔ Strict Password & Email Verification via Supabase Auth
 // ✔ Bilingual Support (Arabic RTL & English LTR)
@@ -40,7 +40,9 @@ const STORAGE_KEYS = {
   sectors: 'awadeno_multi_sectors_v13',
   costCenters: 'awadeno_cost_centers_v14',
   departments: 'awadeno_departments_v14',
-  pricing: 'awadeno_pricing_v1'
+  pricing: 'awadeno_pricing_v1',
+  contracting: 'awadeno_contracting_v1',
+  activities: 'awadeno_activities_v1'
 };
 
 const DEFAULT_COA = [
@@ -95,6 +97,8 @@ const AWADENO = {
   costCenters: [],
   departments: [],
   pricing: { rules: [], landedCostAllocations: [] },
+   contracting: { projects: [] },
+   activities: { trade: true, import_export: true, manufacturing: true, contracting: true, healthcare: true, pharmacy: true, retail: true, malls: true, services: true },
   statementFilters: {
     accountCode: '1101',
     fromDate: new Date(new Date().getFullYear(), new Date().getMonth(), 1).toISOString().slice(0, 10),
@@ -163,6 +167,8 @@ const MODULES = [
   { id: 'partners', icon: '🤝', ar: 'العملاء والموردون', en: 'Partners Directory' },
   { id: 'tax', icon: '🏛️', ar: 'الضرائب والفوترة', en: 'Tax & VAT Reconciliation' },
   { id: 'manufacturing', icon: '🏭', ar: 'نظام التصنيع والإنتاج', en: 'Manufacturing & BOM' },
+  { id: 'contracting', icon: '🏗️', ar: 'المقاولات وإدارة المشروعات', en: 'Contracting & Projects' },
+  { id: 'activity_settings', icon: '🧩', ar: 'إعدادات الأنشطة والوحدات', en: 'Activities & Modules Setup' },
   { id: 'hospitals', icon: '🏥', ar: 'نظام المستشفيات والعيادات', en: 'Hospitals & Clinics' },
   { id: 'pharmacies', icon: '💊', ar: 'نظام الصيدليات', en: 'Pharmacies & Dispensary' },
   { id: 'shops', icon: '🏪', ar: 'نظام المحلات التجارية', en: 'Retail Shops' },
@@ -589,6 +595,12 @@ function loadLocalData() {
   AWADENO.pricing = savedPricing && typeof savedPricing === 'object'
     ? { rules: Array.isArray(savedPricing.rules) ? savedPricing.rules : [], landedCostAllocations: Array.isArray(savedPricing.landedCostAllocations) ? savedPricing.landedCostAllocations : [] }
     : { rules: [], landedCostAllocations: [] };
+  const savedContracting = safeGetStorage(STORAGE_KEYS.contracting, null);
+  AWADENO.contracting = savedContracting && typeof savedContracting === 'object'
+    ? { projects: Array.isArray(savedContracting.projects) ? savedContracting.projects : [] }
+    : { projects: [] };
+  const savedActivities = safeGetStorage(STORAGE_KEYS.activities, null);
+  if (savedActivities && typeof savedActivities === 'object') AWADENO.activities = { ...AWADENO.activities, ...savedActivities };
   AWADENO.costCenters = safeGetStorage(STORAGE_KEYS.costCenters, [
     { id: 'CC-MAIN', code: 'CC-01', name: 'مركز التكلفة الرئيسي', deptCode: 'DEPT-01', glAccountCode: '', warehouseId: 'WH-01', active: true }
   ]);
@@ -645,6 +657,8 @@ function buildFullBackupPayload() {
     entities: AWADENO.entities,
     transactions: AWADENO.transactions,
     pricing: AWADENO.pricing,
+    contracting: AWADENO.contracting,
+    activities: AWADENO.activities,
     manufacturing: AWADENO.manufacturing,
     sectors: AWADENO.sectors,
     systemUsers: AWADENO.systemUsers
@@ -889,6 +903,8 @@ function persistAllData() {
   safeSetStorage(STORAGE_KEYS.entities, AWADENO.entities);
   safeSetStorage(STORAGE_KEYS.transactions, AWADENO.transactions);
   safeSetStorage(STORAGE_KEYS.pricing, AWADENO.pricing);
+  safeSetStorage(STORAGE_KEYS.contracting, AWADENO.contracting);
+  safeSetStorage(STORAGE_KEYS.activities, AWADENO.activities);
   safeSetStorage(STORAGE_KEYS.manufacturing, AWADENO.manufacturing);
   safeSetStorage(STORAGE_KEYS.sectors, AWADENO.sectors);
   safeSetStorage(STORAGE_KEYS.costCenters, AWADENO.costCenters);
@@ -921,7 +937,9 @@ window.pushSnapshotToSupabase = async function (showAlert = false) {
         items: AWADENO.items,
         entities: AWADENO.entities,
         transactions: AWADENO.transactions,
-        pricing: AWADENO.pricing
+        pricing: AWADENO.pricing,
+        contracting: AWADENO.contracting,
+        activities: AWADENO.activities
       }
     }, { onConflict: 'id' });
 
@@ -975,6 +993,8 @@ window.pullSnapshotFromSupabase = async function (showAlert = false) {
       if (Array.isArray(p.entities)) AWADENO.entities = p.entities;
       if (Array.isArray(p.transactions)) AWADENO.transactions = p.transactions;
       if (p.pricing && typeof p.pricing === 'object') AWADENO.pricing = { rules: Array.isArray(p.pricing.rules) ? p.pricing.rules : [], landedCostAllocations: Array.isArray(p.pricing.landedCostAllocations) ? p.pricing.landedCostAllocations : [] };
+      if (p.contracting && typeof p.contracting === 'object') AWADENO.contracting = { projects: Array.isArray(p.contracting.projects) ? p.contracting.projects : [] };
+      if (p.activities && typeof p.activities === 'object') AWADENO.activities = { ...AWADENO.activities, ...p.activities };
       persistAllData();
       AWADENO.syncStatus.state = 'SYNCED';
       AWADENO.syncStatus.lastSyncAt = new Date().toLocaleTimeString();
@@ -3014,6 +3034,10 @@ window.switchMainTab = function (tabId) {
     safeSetStorage(STORAGE_KEYS.transactions, AWADENO.transactions);
   } catch (_) {}
   const nextTab = String(tabId || 'dashboard');
+  if (!hasModulePermission(nextTab)) {
+    alert(AWADENO.lang === 'ar' ? 'هذه الوحدة غير مفعلة للنشاط الحالي أو لا تملك صلاحيتها.' : 'This module is disabled for the current activity or you do not have access.');
+    return;
+  }
   if (AWADENO.regPage && AWADENO.regPage.active) {
     AWADENO.regPage.active = false;
     AWADENO.regPage.kind = null;
@@ -5042,6 +5066,92 @@ window.exportApPayablesExcel = function () {
   );
 };
 
+function getAccountDescendantCodes(rootCode) {
+  const result = new Set([String(rootCode)]);
+  let changed = true;
+  while (changed) {
+    changed = false;
+    AWADENO.accounts.forEach((a) => {
+      if (result.has(String(a.parentCode || '')) && !result.has(String(a.code))) {
+        result.add(String(a.code)); changed = true;
+      }
+    });
+  }
+  return result;
+}
+
+function computeAccountGroupStatement(rootCode, fromDate, toDate, includeChildren) {
+  const root = AWADENO.accounts.find((a) => String(a.code) === String(rootCode));
+  if (!root) return null;
+  const codes = includeChildren ? getAccountDescendantCodes(rootCode) : new Set([String(rootCode)]);
+  const isDebitNormal = root.normal_balance === 'DEBIT';
+  let openingBalance = 0, periodDebit = 0, periodCredit = 0;
+  const rows = [];
+  AWADENO.accounts.filter((a) => codes.has(String(a.code))).forEach((a) => {
+    const base = Number(a.opening_balance || 0);
+    openingBalance += (a.normal_balance === 'DEBIT' ? base : -base) * (isDebitNormal ? 1 : -1);
+  });
+  AWADENO.journalEntries.forEach((je) => (je.lines || []).forEach((line) => {
+    if (!codes.has(String(line.accountCode))) return;
+    const debit = Number(line.debit || 0), credit = Number(line.credit || 0);
+    const delta = isDebitNormal ? debit - credit : credit - debit;
+    if (fromDate && String(je.date) < fromDate) openingBalance += delta;
+    else if (!toDate || String(je.date) <= toDate) {
+      periodDebit += debit; periodCredit += credit;
+      rows.push({ date: je.date, entryNo: je.entryNo, reference: je.reference || je.sourceId || '', description: `${getAccountName(line.accountCode)} — ${line.memo || je.description || ''}`, accountCode: line.accountCode, debit, credit, delta });
+    }
+  }));
+  rows.sort((a,b) => String(a.date).localeCompare(String(b.date)) || String(a.entryNo).localeCompare(String(b.entryNo)));
+  let running = openingBalance;
+  const movements = rows.map(r => ({...r, runningBalance: (running += r.delta)}));
+  return { account: root, accountCount: codes.size, openingBalance, periodDebit, periodCredit, closingBalance: running, movements };
+}
+
+function renderAccountGroupMovementView(includeChildren) {
+  const isAr = AWADENO.lang === 'ar';
+  const f = AWADENO.statementFilters;
+  const code = String(f.accountCode || '');
+  const stmt = code ? computeAccountGroupStatement(code, f.fromDate, f.toDate, includeChildren) : null;
+  return `<div class="aw-card" style="padding:18px;">
+    <h3 style="margin:0 0 12px;">📑 ${isAr ? (includeChildren ? 'تقرير حركة حساب رئيسي شامل الفروع' : 'تقرير حركة حساب فرعي') : (includeChildren ? 'Main Account Activity (with subaccounts)' : 'Subsidiary Account Activity')}</h3>
+    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:9px;align-items:end;margin-bottom:14px;">
+      ${renderAccountSearchInput('group-stmt-account', code, isAr ? 'اختر الحساب:' : 'Select account:')}
+      <div><label>${isAr ? 'من تاريخ' : 'From date'}</label><input type="date" class="aw-input" value="${escHtml(f.fromDate || '')}" onchange="AWADENO.statementFilters.fromDate=this.value;renderApp();"></div>
+      <div><label>${isAr ? 'إلى تاريخ' : 'To date'}</label><input type="date" class="aw-input" value="${escHtml(f.toDate || '')}" onchange="AWADENO.statementFilters.toDate=this.value;renderApp();"></div>
+      <button class="aw-btn aw-btn-primary" type="button" onclick="const c=extractAccountCodeFromInput($('group-stmt-account').value);if(c){AWADENO.statementFilters.accountCode=c;renderApp();}">${isAr ? 'عرض التقرير' : 'Show report'}</button>
+    </div>
+    ${stmt ? `<div class="aw-kpi-grid"><div class="aw-kpi-card"><div class="aw-kpi-label">${isAr?'عدد الحسابات':'Accounts'}</div><div class="aw-kpi-val">${stmt.accountCount}</div></div><div class="aw-kpi-card"><div class="aw-kpi-label">${isAr?'رصيد أول المدة':'Opening'}</div><div class="aw-kpi-val">${fmtNum(stmt.openingBalance)}</div></div><div class="aw-kpi-card"><div class="aw-kpi-label">${isAr?'إجمالي المدين':'Debit'}</div><div class="aw-kpi-val">${fmtNum(stmt.periodDebit)}</div></div><div class="aw-kpi-card"><div class="aw-kpi-label">${isAr?'إجمالي الدائن':'Credit'}</div><div class="aw-kpi-val">${fmtNum(stmt.periodCredit)}</div></div><div class="aw-kpi-card"><div class="aw-kpi-label">${isAr?'رصيد آخر المدة':'Closing'}</div><div class="aw-kpi-val">${fmtNum(stmt.closingBalance)}</div></div></div>
+    <div style="overflow-x:auto;margin-top:12px;"><table class="aw-table"><thead><tr><th>${isAr?'التاريخ':'Date'}</th><th>${isAr?'رقم القيد':'Entry'}</th><th>${isAr?'كود الحساب':'Account code'}</th><th>${isAr?'البيان':'Description'}</th><th>${isAr?'مدين':'Debit'}</th><th>${isAr?'دائن':'Credit'}</th><th>${isAr?'الرصيد المتحرك':'Running balance'}</th></tr></thead><tbody>${stmt.movements.map(r=>`<tr><td>${escHtml(r.date)}</td><td>${escHtml(r.entryNo)}</td><td>${escHtml(r.accountCode)}</td><td>${escHtml(r.description)}</td><td>${fmtNum(r.debit)}</td><td>${fmtNum(r.credit)}</td><td>${fmtNum(r.runningBalance)}</td></tr>`).join('') || `<tr><td colspan="7">${isAr?'لا توجد حركة خلال الفترة':'No activity in this period'}</td></tr>`}</tbody></table></div>` : `<p style="opacity:.7">${isAr?'اختر الحساب ثم اضغط عرض التقرير.':'Select an account and show the report.'}</p>`}
+  </div>`;
+}
+
+function renderPurchaseSalesAnalysisView(type) {
+  const isAr = AWADENO.lang === 'ar';
+  if (!AWADENO.analysisFilters) AWADENO.analysisFilters = { fromDate: '', toDate: '' };
+  const f = AWADENO.analysisFilters;
+  const wanted = type === 'PURCHASE' ? 'PURCHASE' : 'SALE';
+  const docs = (AWADENO.transactions || []).filter(t => t.type === wanted && (!f.fromDate || String(t.date || '') >= f.fromDate) && (!f.toDate || String(t.date || '') <= f.toDate));
+  const total = docs.reduce((sum,t)=>sum+Number(t.grandTotal ?? t.total ?? t.subtotal ?? 0),0);
+  const byPartner = {};
+  const byMonth = {};
+  docs.forEach(t=>{
+    const partner = String(t.partnerName || t.partner_name || t.entityName || t.partnerId || (isAr?'بدون جهة':'No partner'));
+    const amount = Number(t.grandTotal ?? t.total ?? t.subtotal ?? 0);
+    byPartner[partner] = (byPartner[partner] || 0) + amount;
+    const month = String(t.date || '').slice(0,7) || (isAr?'غير محدد':'Unspecified');
+    byMonth[month] = (byMonth[month] || 0) + amount;
+  });
+  const title = wanted === 'PURCHASE' ? (isAr?'تحليل المشتريات':'Purchase Analysis') : (isAr?'تحليل المبيعات':'Sales Analysis');
+  const top = Object.entries(byPartner).sort((a,b)=>b[1]-a[1]);
+  const monthly = Object.entries(byMonth).sort((a,b)=>a[0].localeCompare(b[0]));
+  return `<div class="aw-card" style="padding:18px;"><div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;align-items:center;"><h3 style="margin:0;">📊 ${title}</h3><button class="aw-btn aw-btn-success" onclick="printActiveReportView('${title}')">🖨️ ${isAr?'طباعة':'Print'}</button></div>
+    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:9px;margin:12px 0;align-items:end;"><div><label>${isAr?'من تاريخ':'From date'}</label><input type="date" class="aw-input" value="${escHtml(f.fromDate)}" onchange="AWADENO.analysisFilters.fromDate=this.value;renderApp();"></div><div><label>${isAr?'إلى تاريخ':'To date'}</label><input type="date" class="aw-input" value="${escHtml(f.toDate)}" onchange="AWADENO.analysisFilters.toDate=this.value;renderApp();"></div></div>
+    <div class="aw-kpi-grid"><div class="aw-kpi-card"><div class="aw-kpi-label">${isAr?'عدد المستندات':'Documents'}</div><div class="aw-kpi-val">${docs.length}</div></div><div class="aw-kpi-card"><div class="aw-kpi-label">${isAr?'إجمالي القيمة':'Total value'}</div><div class="aw-kpi-val">${fmtNum(total)}</div></div><div class="aw-kpi-card"><div class="aw-kpi-label">${isAr?'متوسط المستند':'Average document'}</div><div class="aw-kpi-val">${fmtNum(docs.length ? total/docs.length : 0)}</div></div></div>
+    <h4>${isAr?'التحليل حسب العميل / المورد':'Analysis by customer / supplier'}</h4><div style="overflow-x:auto"><table class="aw-table"><thead><tr><th>${isAr?'الجهة':'Partner'}</th><th>${isAr?'عدد المستندات':'Documents'}</th><th>${isAr?'القيمة':'Amount'}</th><th>${isAr?'النسبة':'Share'}</th></tr></thead><tbody>${top.map(([name,amount])=>{const count=docs.filter(t=>String(t.partnerName||t.partner_name||t.entityName||t.partnerId||(isAr?'بدون جهة':'No partner'))===name).length;return `<tr><td>${escHtml(name)}</td><td>${count}</td><td>${fmtNum(amount)}</td><td>${fmtNum(total?amount/total*100:0)}%</td></tr>`}).join('') || `<tr><td colspan="4">${isAr?'لا توجد بيانات للفترة المحددة':'No data for selected period'}</td></tr>`}</tbody></table></div>
+    <h4 style="margin-top:16px">${isAr?'التحليل الشهري':'Monthly analysis'}</h4><div style="overflow-x:auto"><table class="aw-table"><thead><tr><th>${isAr?'الشهر':'Month'}</th><th>${isAr?'القيمة':'Amount'}</th></tr></thead><tbody>${monthly.map(([m,v])=>`<tr><td>${escHtml(m)}</td><td>${fmtNum(v)}</td></tr>`).join('') || `<tr><td colspan="2">—</td></tr>`}</tbody></table></div>
+    <p style="font-size:.76rem;opacity:.7;margin-top:10px">${isAr?'يعتمد التقرير على مستندات المبيعات والمشتريات المسجلة في النظام، ويستخدم إجمالي المستند المتاح.':'Based on recorded sales and purchase transactions and their available document totals.'}</p></div>`;
+}
+
 function renderFinancialReportsSection() {
   const isAr = AWADENO.lang === 'ar';
   if (!AWADENO.subTabs.financialReportType) AWADENO.subTabs.financialReportType = 'account_stmt';
@@ -5051,16 +5161,22 @@ function renderFinancialReportsSection() {
       <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;">
         <div>
           <h3 style="margin:0 0 3px 0;">💼 ${isAr ? 'التقارير المالية والقوائم المحاسبية' : 'Financial Reports & Statements'}</h3>
-          <p style="margin:0;opacity:0.75;font-size:0.82rem;">${isAr ? 'كشف حساب، ميزان المراجعة، قائمة الدخل، المركز المالي، والتدفقات النقدية' : 'Account statement, trial balance, income statement, balance sheet & cash flows'}</p>
+          <p style="margin:0;opacity:0.75;font-size:0.82rem;">${isAr ? 'تقارير مالية وتحليلية وحركة الحسابات والمبيعات والمشتريات' : 'Financial, analytical, sales, purchase and account movement reports'}</p>
         </div>
-        <div style="display:flex;gap:6px;flex-wrap:wrap;">
-          <button type="button" class="aw-btn-sm ${fType === 'account_stmt' ? 'aw-btn-primary' : ''}" onclick="AWADENO.subTabs.reports='financial_reports'; AWADENO.subTabs.financialReportType='account_stmt'; renderApp();">📑 ${isAr ? 'تقرير كشف حساب' : 'Account Statement'}</button>
-          <button type="button" class="aw-btn-sm ${fType === 'trial_balance' ? 'aw-btn-primary' : ''}" onclick="AWADENO.subTabs.reports='financial_reports'; AWADENO.subTabs.financialReportType='trial_balance'; renderApp();">⚖️ ${isAr ? 'ميزان المراجعة' : 'Trial Balance'}</button>
-          <button type="button" class="aw-btn-sm ${fType === 'income' ? 'aw-btn-primary' : ''}" onclick="AWADENO.subTabs.reports='financial_reports'; AWADENO.subTabs.financialReportType='income'; renderApp();">📊 ${isAr ? 'قائمة الدخل' : 'Income Statement'}</button>
-          <button type="button" class="aw-btn-sm ${fType === 'balance' ? 'aw-btn-primary' : ''}" onclick="AWADENO.subTabs.reports='financial_reports'; AWADENO.subTabs.financialReportType='balance'; renderApp();">🏛️ ${isAr ? 'المركز المالي' : 'Balance Sheet'}</button>
-          <button type="button" class="aw-btn-sm ${fType === 'cashflow' ? 'aw-btn-primary' : ''}" onclick="AWADENO.subTabs.reports='financial_reports'; AWADENO.subTabs.financialReportType='cashflow'; renderApp();">💸 ${isAr ? 'التدفقات النقدية' : 'Cash Flows'}</button>
-          <button type="button" class="aw-btn-sm ${fType === 'ar_aging' ? 'aw-btn-primary' : ''}" onclick="AWADENO.subTabs.reports='financial_reports'; AWADENO.subTabs.financialReportType='ar_aging'; renderApp();">⏳ ${isAr ? 'أعمار الديون (المبيعات)' : 'AR Aging'}</button>
-          <button type="button" class="aw-btn-sm ${fType === 'ap_payables' ? 'aw-btn-primary' : ''}" onclick="AWADENO.subTabs.reports='financial_reports'; AWADENO.subTabs.financialReportType='ap_payables'; renderApp();">🧾 ${isAr ? 'مستحقات فواتير المشتريات' : 'AP Invoices'}</button>
+        <div style="min-width:240px;">
+          <select class="aw-input" value="${fType}" onchange="AWADENO.subTabs.reports='financial_reports';AWADENO.subTabs.financialReportType=this.value;renderApp();">
+            <option value="account_stmt" ${fType === 'account_stmt' ? 'selected' : ''}>📑 ${isAr ? 'تقرير كشف حساب' : 'Account Statement'}</option>
+            <option value="trial_balance" ${fType === 'trial_balance' ? 'selected' : ''}>⚖️ ${isAr ? 'ميزان المراجعة' : 'Trial Balance'}</option>
+            <option value="income" ${fType === 'income' ? 'selected' : ''}>📊 ${isAr ? 'قائمة الدخل' : 'Income Statement'}</option>
+            <option value="balance" ${fType === 'balance' ? 'selected' : ''}>🏛️ ${isAr ? 'المركز المالي' : 'Balance Sheet'}</option>
+            <option value="cashflow" ${fType === 'cashflow' ? 'selected' : ''}>💸 ${isAr ? 'التدفقات النقدية' : 'Cash Flows'}</option>
+            <option value="ar_aging" ${fType === 'ar_aging' ? 'selected' : ''}>⏳ ${isAr ? 'أعمار ديون العملاء' : 'AR Aging'}</option>
+            <option value="ap_payables" ${fType === 'ap_payables' ? 'selected' : ''}>🧾 ${isAr ? 'مستحقات المشتريات' : 'AP Invoices'}</option>
+            <option value="purchase_analysis" ${fType === 'purchase_analysis' ? 'selected' : ''}>🛒 ${isAr ? 'تحليل المشتريات' : 'Purchase Analysis'}</option>
+            <option value="sales_analysis" ${fType === 'sales_analysis' ? 'selected' : ''}>📈 ${isAr ? 'تحليل المبيعات' : 'Sales Analysis'}</option>
+            <option value="sub_account_movement" ${fType === 'sub_account_movement' ? 'selected' : ''}>📒 ${isAr ? 'حركة حساب فرعي' : 'Subsidiary Account Activity'}</option>
+            <option value="main_account_movement" ${fType === 'main_account_movement' ? 'selected' : ''}>📚 ${isAr ? 'حركة حساب رئيسي' : 'Main Account Activity'}</option>
+          </select>
         </div>
       </div>
     </div>
@@ -5071,6 +5187,10 @@ function renderFinancialReportsSection() {
     ${fType === 'cashflow' ? renderCashFlowStatementView() : ''}
     ${fType === 'ar_aging' ? renderArAgingReportView() : ''}
     ${fType === 'ap_payables' ? renderApPayablesReportView() : ''}
+    ${fType === 'purchase_analysis' ? renderPurchaseSalesAnalysisView('PURCHASE') : ''}
+    ${fType === 'sales_analysis' ? renderPurchaseSalesAnalysisView('SALE') : ''}
+    ${fType === 'sub_account_movement' ? renderAccountGroupMovementView(false) : ''}
+    ${fType === 'main_account_movement' ? renderAccountGroupMovementView(true) : ''}
   `;
 }
 
@@ -5184,6 +5304,8 @@ function applyRestoredBackupData(rawObj) {
   if (Array.isArray(data.entities)) AWADENO.entities = data.entities;
   if (Array.isArray(data.transactions)) AWADENO.transactions = data.transactions;
   if (data.pricing && typeof data.pricing === 'object') AWADENO.pricing = { rules: Array.isArray(data.pricing.rules) ? data.pricing.rules : [], landedCostAllocations: Array.isArray(data.pricing.landedCostAllocations) ? data.pricing.landedCostAllocations : [] };
+  if (data.contracting && typeof data.contracting === 'object') AWADENO.contracting = { projects: Array.isArray(data.contracting.projects) ? data.contracting.projects : [] };
+  if (data.activities && typeof data.activities === 'object') AWADENO.activities = { ...AWADENO.activities, ...data.activities };
   if (data.manufacturing && typeof data.manufacturing === 'object') {
     AWADENO.manufacturing = {
       boms: Array.isArray(data.manufacturing.boms) ? data.manufacturing.boms : [],
@@ -5212,6 +5334,8 @@ function applyRestoredBackupData(rawObj) {
   safeSetStorage(STORAGE_KEYS.entities, AWADENO.entities);
   safeSetStorage(STORAGE_KEYS.transactions, AWADENO.transactions);
   safeSetStorage(STORAGE_KEYS.pricing, AWADENO.pricing);
+  safeSetStorage(STORAGE_KEYS.contracting, AWADENO.contracting);
+  safeSetStorage(STORAGE_KEYS.activities, AWADENO.activities);
   safeSetStorage(STORAGE_KEYS.manufacturing, AWADENO.manufacturing);
   safeSetStorage(STORAGE_KEYS.sectors, AWADENO.sectors);
 
@@ -6191,20 +6315,20 @@ const ROLE_TEMPLATES = {
   ADMIN: {
     label_ar: 'مدير النظام (صلاحيات كاملة لكل الأنشطة)',
     label_en: 'System Admin (All Sectors)',
-    modules: ['dashboard', 'ai_copilot', 'accounts', 'treasury', 'sales', 'purchases', 'inventory', 'manufacturing', 'hospitals', 'pharmacies', 'shops', 'malls', 'partners', 'tax', 'reports', 'settings', 'permissions'],
+    modules: ['dashboard', 'ai_copilot', 'accounts', 'treasury', 'sales', 'purchases', 'inventory', 'manufacturing', 'contracting', 'activity_settings', 'hospitals', 'pharmacies', 'shops', 'malls', 'partners', 'tax', 'reports', 'settings', 'permissions'],
     actions: {
       create: true, edit: true, delete: true, approve: true, sync: true, export: true, audit_view: true, settings_manage: true,
-      mfg_manage: true, hospital_manage: true, pharmacy_manage: true, shop_manage: true, mall_manage: true, cost_center_manage: true, print: true, edit_after_post: true, delete_after_post: true, print_logo_manage: true, change_own_password: true, change_others_password: true,
+      mfg_manage: true, contracting_manage: true, activity_manage: true, hospital_manage: true, pharmacy_manage: true, shop_manage: true, mall_manage: true, cost_center_manage: true, print: true, edit_after_post: true, delete_after_post: true, print_logo_manage: true, change_own_password: true, change_others_password: true,
       prevent_zero_stock_out: true, prevent_zero_cash_out: true, report_export_print: true, move_coa_account: true
     }
   },
   ACCOUNTANT: {
     label_ar: 'محاسب عام / رئيس حسابات',
     label_en: 'General / Chief Accountant',
-    modules: ['dashboard', 'ai_copilot', 'accounts', 'treasury', 'sales', 'purchases', 'inventory', 'manufacturing', 'hospitals', 'pharmacies', 'shops', 'malls', 'partners', 'tax', 'reports'],
+    modules: ['dashboard', 'ai_copilot', 'accounts', 'treasury', 'sales', 'purchases', 'inventory', 'manufacturing', 'contracting', 'hospitals', 'pharmacies', 'shops', 'malls', 'partners', 'tax', 'reports'],
     actions: {
       create: true, edit: true, delete: false, approve: true, sync: true, export: true, audit_view: true, settings_manage: false,
-      mfg_manage: true, hospital_manage: true, pharmacy_manage: true, shop_manage: true, mall_manage: true, print: true, edit_after_post: true, delete_after_post: true, print_logo_manage: true, change_own_password: true, change_others_password: true,
+      mfg_manage: true, contracting_manage: true, activity_manage: false, hospital_manage: true, pharmacy_manage: true, shop_manage: true, mall_manage: true, print: true, edit_after_post: true, delete_after_post: true, print_logo_manage: true, change_own_password: true, change_others_password: true,
       prevent_zero_stock_out: true, prevent_zero_cash_out: true, report_export_print: true, move_coa_account: true
     }
   },
@@ -6214,7 +6338,7 @@ const ROLE_TEMPLATES = {
     modules: ['dashboard', 'ai_copilot', 'treasury', 'accounts', 'reports'],
     actions: {
       create: true, edit: true, delete: false, approve: false, sync: false, export: true, audit_view: false, settings_manage: false,
-      mfg_manage: false, hospital_manage: false, pharmacy_manage: false, shop_manage: false, mall_manage: false, print: true
+      mfg_manage: false, contracting_manage: false, activity_manage: false, hospital_manage: false, pharmacy_manage: false, shop_manage: false, mall_manage: false, print: true
     }
   },
   COMMERCIAL: {
@@ -6241,7 +6365,7 @@ const ROLE_TEMPLATES = {
     modules: ['dashboard', 'ai_copilot', 'accounts', 'treasury', 'sales', 'purchases', 'inventory', 'partners', 'tax', 'reports'],
     actions: {
       create: false, edit: false, delete: false, approve: false, sync: false, export: true, audit_view: false, settings_manage: false,
-      mfg_manage: false, hospital_manage: false, pharmacy_manage: false, shop_manage: false, mall_manage: false, print: true
+      mfg_manage: false, contracting_manage: false, activity_manage: false, hospital_manage: false, pharmacy_manage: false, shop_manage: false, mall_manage: false, print: true
     }
   }
 };
@@ -6321,9 +6445,20 @@ function getCurrentUserProfile() {
   };
 }
 
+const ACTIVITY_MODULE_MAP = {
+  sales: 'trade', purchases: 'trade', inventory: 'trade', partners: 'trade',
+  manufacturing: 'manufacturing', contracting: 'contracting',
+  hospitals: 'healthcare', pharmacies: 'pharmacy', shops: 'retail', malls: 'malls'
+};
+function isActivityEnabledForModule(modId) {
+  const key = ACTIVITY_MODULE_MAP[modId];
+  return !key || AWADENO.activities?.[key] !== false;
+}
+
 function hasModulePermission(modId) {
   const prof = getCurrentUserProfile();
   if (!prof || prof.active === false) return false;
+  if (!isActivityEnabledForModule(modId)) return false;
   if (prof.role === 'ADMIN') return true;
   return Array.isArray(prof.allowedModules) && prof.allowedModules.includes(modId);
 }
@@ -8339,6 +8474,287 @@ function renderSectorModuleView(sectorKey) {
   `;
 }
 
+
+/* =========================================================
+   CONTRACTING & PROJECT CONTROL MODULE
+   Local-first records; accounting posting is deliberately not
+   fabricated until company GL mappings are configured.
+   ========================================================= */
+function ensureContractingState() {
+  if (!AWADENO.contracting || typeof AWADENO.contracting !== 'object') AWADENO.contracting = { projects: [] };
+  if (!Array.isArray(AWADENO.contracting.projects)) AWADENO.contracting.projects = [];
+  return AWADENO.contracting;
+}
+
+window.saveContractProject = function (data) {
+  if (!guardAction('contracting_manage', 'إدارة مشروعات المقاولات')) return false;
+  if (!guardAction(data?.id ? 'edit' : 'create', 'حفظ بيانات المشروع')) return false;
+  const code = String(data?.code || '').trim();
+  const name = String(data?.name || '').trim();
+  const contractValue = Number(data?.contractValue || 0);
+  const estimatedCost = Number(data?.estimatedCost || 0);
+  if (!code || !name || !Number.isFinite(contractValue) || contractValue <= 0) {
+    alert(AWADENO.lang === 'ar' ? 'أدخل كود واسم المشروع وقيمة عقد صحيحة أكبر من صفر.' : 'Enter a project code, name and a valid contract value greater than zero.');
+    return false;
+  }
+  const state = ensureContractingState();
+  const duplicate = state.projects.find(p => p.code.toLowerCase() === code.toLowerCase() && p.id !== data.id);
+  if (duplicate) {
+    alert(AWADENO.lang === 'ar' ? 'كود المشروع مستخدم بالفعل.' : 'Project code already exists.');
+    return false;
+  }
+  const old = state.projects.find(p => p.id === data.id);
+  const record = {
+    ...(old || {}),
+    id: old?.id || uid('PRJ'),
+    code, name,
+    client: String(data.client || '').trim(),
+    site: String(data.site || '').trim(),
+    contractNo: String(data.contractNo || '').trim(),
+    contractValue: Number(contractValue.toFixed(2)),
+    estimatedCost: Number(Math.max(0, estimatedCost).toFixed(2)),
+    startDate: String(data.startDate || ''),
+    endDate: String(data.endDate || ''),
+    status: String(data.status || 'ACTIVE'),
+    progress: old ? Number(old.progress || 0) : 0,
+    expenses: Array.isArray(old?.expenses) ? old.expenses : [],
+    boq: Array.isArray(old?.boq) ? old.boq : [],
+    updatedAt: new Date().toISOString(),
+    createdAt: old?.createdAt || new Date().toISOString()
+  };
+  if (old) Object.assign(old, record);
+  else state.projects.unshift(record);
+  persistAllData();
+  renderApp();
+  return true;
+};
+
+window.addContractProjectExpense = function (projectId) {
+  if (!guardAction('contracting_manage', 'تسجيل تكلفة مشروع')) return false;
+  if (!guardAction('create', 'إضافة تكلفة مشروع')) return false;
+  const project = ensureContractingState().projects.find(p => p.id === projectId);
+  if (!project) return false;
+  const description = prompt(AWADENO.lang === 'ar' ? 'بيان التكلفة (مثال: أجور عمالة / نقل / معدات):' : 'Expense description:');
+  if (description === null || !String(description).trim()) return false;
+  const rawAmount = prompt(AWADENO.lang === 'ar' ? 'قيمة التكلفة بالجنيه:' : 'Expense amount (EGP):', '0');
+  if (rawAmount === null) return false;
+  const amount = Number(String(rawAmount).replace(/,/g, '').trim());
+  if (!Number.isFinite(amount) || amount <= 0) {
+    alert(AWADENO.lang === 'ar' ? 'قيمة التكلفة غير صحيحة.' : 'Invalid expense amount.');
+    return false;
+  }
+  project.expenses = Array.isArray(project.expenses) ? project.expenses : [];
+  project.expenses.unshift({
+    id: uid('PEX'), date: new Date().toISOString().slice(0, 10),
+    description: String(description).trim(), amount: Number(amount.toFixed(2)),
+    currency: 'EGP', status: 'UNPOSTED'
+  });
+  project.updatedAt = new Date().toISOString();
+  persistAllData();
+  renderApp();
+  alert(AWADENO.lang === 'ar'
+    ? 'تم تسجيل التكلفة التشغيلية للمشروع. لم يتم إنشاء قيد محاسبي تلقائي؛ يلزم ربط حسابات المشروع ومصدر المستند أولاً.'
+    : 'Project cost saved. No journal entry was generated; configure project GL mappings and source documents first.');
+  return true;
+};
+
+window.updateContractProjectProgress = function (projectId) {
+  if (!guardAction('contracting_manage', 'تحديث نسبة الإنجاز')) return false;
+  const project = ensureContractingState().projects.find(p => p.id === projectId);
+  if (!project) return false;
+  const raw = prompt(AWADENO.lang === 'ar' ? 'أدخل نسبة الإنجاز الفعلية من 0 إلى 100:' : 'Enter actual completion percentage (0–100):', String(project.progress || 0));
+  if (raw === null) return false;
+  const progress = Number(raw);
+  if (!Number.isFinite(progress) || progress < 0 || progress > 100) {
+    alert(AWADENO.lang === 'ar' ? 'النسبة يجب أن تكون بين 0 و100.' : 'Percentage must be between 0 and 100.');
+    return false;
+  }
+  project.progress = Number(progress.toFixed(2));
+  project.updatedAt = new Date().toISOString();
+  persistAllData();
+  renderApp();
+  return true;
+};
+
+window.deleteContractProject = function (projectId) {
+  if (!guardAction('contracting_manage', 'حذف مشروع')) return false;
+  if (!guardAction('delete', 'حذف مشروع')) return false;
+  const state = ensureContractingState();
+  const project = state.projects.find(p => p.id === projectId);
+  if (!project) return false;
+  if ((project.expenses || []).length && !confirm(AWADENO.lang === 'ar'
+    ? 'المشروع يحتوي على تكاليف مسجلة. سيتم حذف سجل المشروع المحلي بالكامل. هل أنت متأكد؟'
+    : 'This project has recorded costs. Delete the complete local project record?')) return false;
+  if (!(project.expenses || []).length && !confirm(AWADENO.lang === 'ar' ? 'تأكيد حذف المشروع؟' : 'Confirm project deletion?')) return false;
+  state.projects = state.projects.filter(p => p.id !== projectId);
+  persistAllData();
+  renderApp();
+  return true;
+};
+
+function renderContractingView() {
+  const isAr = AWADENO.lang === 'ar';
+  const canManage = hasActionPermission('contracting_manage');
+  const projects = ensureContractingState().projects;
+  const money = n => `${fmtNum(n || 0)} ${isAr ? 'ج.م' : 'EGP'}`;
+  const totalContracts = projects.reduce((n,p) => n + Number(p.contractValue || 0), 0);
+  const totalEstimated = projects.reduce((n,p) => n + Number(p.estimatedCost || 0), 0);
+  const totalActual = projects.reduce((n,p) => n + (p.expenses || []).reduce((a,e) => a + Number(e.amount || 0), 0), 0);
+  const activeCount = projects.filter(p => p.status === 'ACTIVE').length;
+  return `
+    <div class="aw-card" style="padding:18px;margin-bottom:14px;border-inline-start:4px solid #d49a28;">
+      <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap;">
+        <div>
+          <h2 style="margin:0 0 5px;">🏗️ ${isAr ? 'إدارة المقاولات والمشروعات' : 'Contracting & Project Management'}</h2>
+          <p style="margin:0;opacity:.75;font-size:.85rem;">${isAr ? 'إدارة العقود والمشروعات والتكاليف ونسب الإنجاز ومتابعة الأداء.' : 'Manage contracts, projects, costs, progress and project performance.'}</p>
+        </div>
+        ${canManage ? `<button class="aw-btn aw-btn-primary" type="button" onclick="openContractProjectForm()">➕ ${isAr ? 'مشروع جديد' : 'New Project'}</button>` : ''}
+      </div>
+    </div>
+    <div class="aw-kpi-grid" style="margin-bottom:14px;">
+      <div class="aw-kpi-card"><div class="aw-kpi-label">${isAr ? 'عدد المشروعات' : 'Projects'}</div><div class="aw-kpi-val">${projects.length}</div></div>
+      <div class="aw-kpi-card"><div class="aw-kpi-label">${isAr ? 'المشروعات النشطة' : 'Active Projects'}</div><div class="aw-kpi-val">${activeCount}</div></div>
+      <div class="aw-kpi-card"><div class="aw-kpi-label">${isAr ? 'إجمالي قيمة العقود' : 'Contract Value'}</div><div class="aw-kpi-val">${money(totalContracts)}</div></div>
+      <div class="aw-kpi-card"><div class="aw-kpi-label">${isAr ? 'التكلفة التقديرية' : 'Estimated Cost'}</div><div class="aw-kpi-val">${money(totalEstimated)}</div></div>
+      <div class="aw-kpi-card"><div class="aw-kpi-label">${isAr ? 'التكاليف المسجلة' : 'Recorded Costs'}</div><div class="aw-kpi-val">${money(totalActual)}</div></div>
+    </div>
+    <div class="aw-card" style="padding:16px;overflow-x:auto;">
+      <h3 style="margin:0 0 12px;">${isAr ? 'سجل المشروعات والعقود' : 'Projects & Contracts Register'}</h3>
+      <table class="aw-table">
+        <thead><tr>
+          <th>${isAr ? 'كود المشروع' : 'Project Code'}</th><th>${isAr ? 'المشروع' : 'Project'}</th>
+          <th>${isAr ? 'العميل' : 'Client'}</th><th>${isAr ? 'الموقع' : 'Site'}</th>
+          <th>${isAr ? 'قيمة العقد' : 'Contract Value'}</th><th>${isAr ? 'التكلفة التقديرية' : 'Estimated Cost'}</th>
+          <th>${isAr ? 'التكلفة المسجلة' : 'Recorded Cost'}</th><th>${isAr ? 'الإنجاز' : 'Progress'}</th>
+          <th>${isAr ? 'الحالة / الإجراءات' : 'Status / Actions'}</th>
+        </tr></thead>
+        <tbody>
+          ${projects.length ? projects.map(p => {
+            const actual = (p.expenses || []).reduce((n,e) => n + Number(e.amount || 0), 0);
+            const expectedProfit = Number(p.contractValue || 0) - Number(p.estimatedCost || 0);
+            return `<tr>
+              <td><strong>${escHtml(p.code)}</strong><br><small>${escHtml(p.contractNo || '')}</small></td>
+              <td>${escHtml(p.name)}</td><td>${escHtml(p.client || '-')}</td><td>${escHtml(p.site || '-')}</td>
+              <td>${money(p.contractValue)}</td><td>${money(p.estimatedCost)}</td><td>${money(actual)}</td>
+              <td><strong>${fmtNum(p.progress || 0, 1)}%</strong></td>
+              <td><span>${p.status === 'COMPLETED' ? (isAr ? 'مكتمل' : 'Completed') : p.status === 'ON_HOLD' ? (isAr ? 'متوقف' : 'On Hold') : (isAr ? 'نشط' : 'Active')}</span>
+                <div style="display:flex;gap:5px;flex-wrap:wrap;margin-top:6px;">
+                  ${canManage ? `<button class="aw-btn-sm" onclick="openContractProjectForm('${p.id}')">${isAr ? 'تعديل' : 'Edit'}</button>
+                  <button class="aw-btn-sm" onclick="addContractProjectExpense('${p.id}')">${isAr ? 'إضافة تكلفة' : 'Add Cost'}</button>
+                  <button class="aw-btn-sm" onclick="updateContractProjectProgress('${p.id}')">${isAr ? 'تحديث الإنجاز' : 'Update Progress'}</button>
+                  ${hasActionPermission('delete') ? `<button class="aw-btn-sm aw-btn-danger" onclick="deleteContractProject('${p.id}')">${isAr ? 'حذف' : 'Delete'}</button>` : ''}` : ''}
+                </div>
+              </td>
+            </tr>
+            <tr><td colspan="9" style="white-space:normal;background:var(--bg-kpi);font-size:.82rem;">
+              ${isAr ? 'الربح التقديري:' : 'Estimated margin:'} <strong>${money(expectedProfit)}</strong>
+              &nbsp; | &nbsp; ${isAr ? 'بداية:' : 'Start:'} ${escHtml(p.startDate || '-')}
+              &nbsp; | &nbsp; ${isAr ? 'نهاية:' : 'End:'} ${escHtml(p.endDate || '-')}
+              &nbsp; | &nbsp; ${isAr ? 'عدد بنود التكلفة:' : 'Cost entries:'} ${(p.expenses || []).length}
+            </td></tr>`;
+          }).join('') : `<tr><td colspan="9" style="text-align:center;opacity:.7;padding:24px;">${isAr ? 'لا توجد مشروعات مسجلة. ابدأ بإضافة مشروع جديد.' : 'No projects yet. Add your first project.'}</td></tr>`}
+        </tbody>
+      </table>
+    </div>
+    <div class="aw-card" style="padding:14px;margin-top:14px;font-size:.84rem;line-height:1.7;">
+      <strong>ⓘ ${isAr ? 'ملاحظة محاسبية' : 'Accounting note'}</strong><br>
+      ${isAr ? 'التكاليف المسجلة هنا متابعة تشغيلية للمشروع وليست قيودًا محاسبية مرحلة. ربط المستخلصات والمشتريات والمخازن والقيود الآلية يحتاج إعداد حسابات وربط المستندات قبل الترحيل، لذلك لا يتم إنشاء أرقام أو قيود افتراضية.' : 'Costs entered here are operational project tracking records, not posted journal entries. Automated posting requires configured GL mappings and source-document integration; no fictitious entries are generated.'}
+    </div>
+  `;
+}
+
+window.openContractProjectForm = function (projectId = null) {
+  if (!guardAction('contracting_manage', 'إدارة المشروعات')) return;
+  const isAr = AWADENO.lang === 'ar';
+  const p = projectId ? ensureContractingState().projects.find(x => x.id === projectId) : null;
+  const field = (id,label,value='',type='text',required=false) => `<div><label style="display:block;margin-bottom:4px;font-size:.82rem;">${label}</label><input class="aw-input" id="cp-${id}" type="${type}" value="${escHtml(value)}" ${required ? 'required' : ''}></div>`;
+  const html = `<div class="aw-card" style="padding:18px;max-width:850px;margin:0 auto;">
+    <h3 style="margin-top:0;">🏗️ ${p ? (isAr ? 'تعديل مشروع' : 'Edit Project') : (isAr ? 'إنشاء مشروع جديد' : 'Create Project')}</h3>
+    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:10px;">
+      ${field('code',isAr?'كود المشروع':'Project Code',p?.code || '', 'text',true)}
+      ${field('name',isAr?'اسم المشروع':'Project Name',p?.name || '', 'text',true)}
+      ${field('client',isAr?'العميل / صاحب العمل':'Client / Employer',p?.client || '')}
+      ${field('site',isAr?'موقع المشروع':'Project Site',p?.site || '')}
+      ${field('contract',isAr?'رقم العقد':'Contract No.',p?.contractNo || '')}
+      ${field('value',isAr?'قيمة العقد':'Contract Value',p?.contractValue ?? '', 'number',true)}
+      ${field('estimate',isAr?'التكلفة التقديرية':'Estimated Cost',p?.estimatedCost ?? '', 'number')}
+      ${field('start',isAr?'تاريخ البداية':'Start Date',p?.startDate || '', 'date')}
+      ${field('end',isAr?'تاريخ النهاية':'End Date',p?.endDate || '', 'date')}
+      <div><label style="display:block;margin-bottom:4px;font-size:.82rem;">${isAr?'حالة المشروع':'Project Status'}</label><select class="aw-input" id="cp-status">
+        <option value="ACTIVE" ${!p || p.status==='ACTIVE'?'selected':''}>${isAr?'نشط':'Active'}</option>
+        <option value="ON_HOLD" ${p?.status==='ON_HOLD'?'selected':''}>${isAr?'متوقف':'On Hold'}</option>
+        <option value="COMPLETED" ${p?.status==='COMPLETED'?'selected':''}>${isAr?'مكتمل':'Completed'}</option>
+      </select></div>
+    </div>
+    <div style="display:flex;gap:8px;margin-top:14px;flex-wrap:wrap;">
+      <button class="aw-btn aw-btn-primary" onclick="submitContractProjectForm('${p?.id || ''}')">${isAr?'حفظ المشروع':'Save Project'}</button>
+      <button class="aw-btn aw-btn-outline" onclick="renderApp()">${isAr?'رجوع':'Back'}</button>
+    </div>
+  </div>`;
+  const root = $('app');
+  if (root) {
+    const main = root.querySelector('.aw-main');
+    if (main) main.insertAdjacentHTML('beforeend', `<div id="contract-project-form-overlay" style="position:fixed;inset:0;background:rgba(2,6,23,.72);z-index:10000;display:flex;align-items:center;justify-content:center;padding:16px;overflow:auto;"><div style="width:100%;max-width:900px;">${html}</div></div>`);
+  }
+};
+
+window.submitContractProjectForm = function (id) {
+  const val = id => $(`cp-${id}`)?.value || '';
+  const ok = window.saveContractProject({
+    id: id || null, code: val('code'), name: val('name'), client: val('client'), site: val('site'),
+    contractNo: val('contract'), contractValue: val('value'), estimatedCost: val('estimate'),
+    startDate: val('start'), endDate: val('end'), status: val('status')
+  });
+  if (ok) renderApp();
+};
+
+function renderActivitySettingsView() {
+  const isAr = AWADENO.lang === 'ar';
+  const canManage = hasActionPermission('activity_manage');
+  const rows = [
+    ['trade', '🛒', 'التجارة والمبيعات والمشتريات والمخازن', 'Trading, Sales, Purchases & Inventory'],
+    ['import_export', '🚢', 'الاستيراد والتصدير', 'Import & Export'],
+    ['manufacturing', '🏭', 'التصنيع والإنتاج', 'Manufacturing & Production'],
+    ['contracting', '🏗️', 'المقاولات وإدارة المشروعات', 'Contracting & Projects'],
+    ['healthcare', '🏥', 'المستشفيات والعيادات', 'Hospitals & Clinics'],
+    ['pharmacy', '💊', 'الصيدليات', 'Pharmacies'],
+    ['retail', '🏪', 'التجزئة والمحلات', 'Retail Shops'],
+    ['malls', '🏬', 'المعارض والمولات', 'Exhibitions & Malls'],
+    ['services', '🧰', 'الخدمات والاستشارات', 'Services & Consulting']
+  ];
+  return `<div class="aw-card" style="padding:18px;">
+    <h2 style="margin:0 0 6px;">🧩 ${isAr?'إعدادات الأنشطة والوحدات':'Activities & Modules Setup'}</h2>
+    <p style="opacity:.75;font-size:.85rem;">${isAr?'فعّل الأنشطة التي تقدمها الشركة فقط. إيقاف النشاط يخفي وحداته من القائمة ويمنع فتحها، ولا يحذف بياناته.':'Enable only the activities used by the company. Disabling an activity hides and blocks its modules without deleting data.'}</p>
+    ${!canManage ? `<p style="color:#dc2626;">${isAr?'لا تملك صلاحية إدارة الأنشطة.':'You do not have permission to manage activities.'}</p>` : `
+      <div style="display:grid;gap:9px;">
+        ${rows.map(([key,icon,ar,en])=>`<label style="display:flex;align-items:center;gap:10px;padding:10px;border:1px solid var(--border);border-radius:9px;">
+          <input type="checkbox" id="activity-${key}" ${AWADENO.activities?.[key] !== false ? 'checked' : ''}>
+          <span>${icon} ${isAr?ar:en}</span>
+        </label>`).join('')}
+      </div>
+      <button class="aw-btn aw-btn-primary" style="margin-top:14px;" onclick="saveActivitySettings()">💾 ${isAr?'حفظ إعدادات الأنشطة':'Save Activity Settings'}</button>
+    `}
+    <p style="margin-top:12px;font-size:.82rem;opacity:.7;">${isAr?'ملاحظة: هذه إعدادات تفعيل على مستوى مساحة العمل الحالية. صلاحيات المستخدمين التفصيلية تظل من شاشة المستخدمين والصلاحيات.':'These are workspace-level activity switches. Individual user permissions remain controlled from Users & Permissions.'}</p>
+  </div>`;
+}
+
+window.saveActivitySettings = function () {
+  if (!guardAction('activity_manage', 'إعدادات الأنشطة')) return false;
+  const keys = ['trade','import_export','manufacturing','contracting','healthcare','pharmacy','retail','malls','services'];
+  const next = {};
+  keys.forEach(k => { next[k] = Boolean($(`activity-${k}`)?.checked); });
+  if (!keys.some(k => next[k])) {
+    alert(AWADENO.lang === 'ar' ? 'يجب تفعيل نشاط واحد على الأقل.' : 'At least one activity must remain enabled.');
+    return false;
+  }
+  AWADENO.activities = next;
+  safeSetStorage(STORAGE_KEYS.activities, AWADENO.activities);
+  persistAllData();
+  if (!hasModulePermission(AWADENO.currentTab)) AWADENO.currentTab = 'dashboard';
+  renderApp();
+  return true;
+};
+
 function renderManufacturingView() {
   const isAr = AWADENO.lang === 'ar';
   const sub = AWADENO.manufacturing.activeSubTab || 'boms';
@@ -8571,6 +8987,25 @@ window.deleteCoaAccount = function (code) { if (!guardAction('delete', 'حذف �
   renderApp();
 };
 
+function getAccountCategoryLabel(category, isAr = AWADENO.lang === 'ar') {
+  const labels = isAr
+    ? { ASSET: 'أصول', LIABILITY: 'التزامات', EQUITY: 'حقوق ملكية', REVENUE: 'إيرادات', EXPENSE: 'مصروفات' }
+    : { ASSET: 'Assets', LIABILITY: 'Liabilities', EQUITY: 'Equity', REVENUE: 'Revenue', EXPENSE: 'Expenses' };
+  return labels[String(category || '').toUpperCase()] || (isAr ? 'غير محدد' : 'Unclassified');
+}
+
+window.handleCoaRowAction = function (code, action) {
+  const acc = AWADENO.accounts.find((a) => String(a.code) === String(code));
+  if (!acc || !action) return;
+  if (action === 'edit') return editCoaAccountModal(code);
+  if (action === 'delete') return deleteCoaAccount(code);
+  if (action === 'move') return openMoveCoaAccountModal(code);
+  if (action === 'add') return openAddAccountModal(code, acc.category, acc.normal_balance);
+  if (action === 'report') return openAccountStatement(code);
+  if (action === 'indent') return moveCoaAccountQuickStep(code, 'INDENT');
+  if (action === 'outdent') return moveCoaAccountQuickStep(code, 'OUTDENT');
+};
+
 function renderCoaTreeView() {
   const isAr = AWADENO.lang === 'ar';
   const balances = getAllAccountBalances();
@@ -8649,18 +9084,18 @@ function renderCoaTreeView() {
           ${levelTag}
           ${childCount > 0 ? `<span style="font-size:0.72rem;opacity:0.75;margin-inline-start:4px;">(${childCount} ${isAr ? 'فرعي' : 'sub'})</span>` : ''}
         </td>
+        <td><span style="display:inline-block;padding:3px 8px;border-radius:7px;background:rgba(2,132,199,0.12);font-size:0.78rem;font-weight:700;">${escHtml(getAccountCategoryLabel(acc.category, isAr))}</span></td>
         <td>${ccBadge}</td>
         <td style="font-weight:700;">${fmtNum(balVal)}</td>
-        <td style="display:flex;gap:5px;flex-wrap:wrap;" onclick="event.stopPropagation()">
-          ${canEditRecord(false) ? `<button type=\"button\" class=\"aw-btn-sm\" onclick=\"editCoaAccountModal('${escHtml(acc.code)}')\">✏️ ${isAr ? 'تعديل' : 'Edit'}</button>` : ''}
-          ${hasActionPermission('move_coa_account') ? `
-            <button type="button" class="aw-btn-sm aw-btn-success" title="${isAr ? 'نقل الحساب إلى أي فرع أو حساب أب آخر' : 'Move account to another parent'}" onclick="openMoveCoaAccountModal('${escHtml(acc.code)}')">🔀 ${isAr ? 'نقل' : 'Move'}</button>
-            ${acc.parentCode ? `<button type="button" class="aw-btn-sm" title="${isAr ? 'رفع مستوى الحساب لأعلى (فك التبعية مستوى واحد)' : 'Promote level up'}" onclick="moveCoaAccountQuickStep('${escHtml(acc.code)}','OUTDENT')">⬆️</button>` : ''}
-            <button type="button" class="aw-btn-sm" title="${isAr ? 'إدراج تحت الحساب السابق في الشجرة' : 'Indent under previous sibling'}" onclick="moveCoaAccountQuickStep('${escHtml(acc.code)}','INDENT')">⬇️</button>
-          ` : ''}
-          <button type=\"button\" class=\"aw-btn-sm aw-btn-primary\" onclick=\"openAddAccountModal('${escHtml(acc.code)}', '${escHtml(acc.category)}', '${escHtml(acc.normal_balance)}')\">➕ ${isAr ? 'تكويد تحته' : 'Add Under'}</button>
-          <button type=\"button\" class=\"aw-btn-sm\" onclick=\"openAccountStatement('${escHtml(acc.code)}')\">📑 ${isAr ? 'تقرير' : 'Report'}</button>
-          ${canDeleteRecord(false) ? `<button type=\"button\" class=\"aw-btn-sm aw-btn-danger\" onclick=\"deleteCoaAccount('${escHtml(acc.code)}')\">🗑️</button>` : ''}
+        <td onclick="event.stopPropagation()" style="min-width:145px;">
+          <select class="aw-input" style="padding:6px 8px;font-size:0.78rem;min-width:135px;" aria-label="${isAr ? 'إجراءات الحساب' : 'Account actions'}" onchange="handleCoaRowAction('${escHtml(acc.code)}',this.value); this.value='';">
+            <option value="">⚙️ ${isAr ? 'اختر إجراءً...' : 'Choose action...'}</option>
+            ${canEditRecord(false) ? `<option value="edit">✏️ ${isAr ? 'تعديل الحساب' : 'Edit account'}</option>` : ''}
+            <option value="add">➕ ${isAr ? 'إضافة كود تحت الحساب' : 'Add sub-account'}</option>
+            ${hasActionPermission('move_coa_account') ? `<option value="move">🔀 ${isAr ? 'نقل الحساب' : 'Move account'}</option>${acc.parentCode ? `<option value="outdent">⬆️ ${isAr ? 'رفع مستوى' : 'Promote level'}</option>` : ''}<option value="indent">⬇️ ${isAr ? 'إدراج تحت السابق' : 'Indent under previous'}</option>` : ''}
+            <option value="report">📑 ${isAr ? 'حركة الحساب' : 'Account activity'}</option>
+            ${canDeleteRecord(false) ? `<option value="delete">🗑️ ${isAr ? 'حذف الحساب' : 'Delete account'}</option>` : ''}
+          </select>
         </td>
       </tr>
     `;
@@ -8726,6 +9161,7 @@ function renderCoaTreeView() {
           <tr>
             <th>${isAr ? 'الكود' : 'Code'}</th>
             <th>${isAr ? 'الشجرة الهرمية للحسابات' : 'Account Tree Hierarchy'}</th>
+            <th>${isAr ? 'نوع الحساب' : 'Account Type'}</th>
             <th>${isAr ? 'مركز التكلفة' : 'Cost Center'}</th>
             <th>${isAr ? 'الرصيد التجميعي' : 'Rolled Balance'}</th>
             <th>${isAr ? 'إجراءات' : 'Actions'}</th>
@@ -9313,6 +9749,8 @@ function renderApp() {
     case 'purchases': contentHtml = renderCommercialDomainView('PURCHASES'); break;
     case 'inventory': contentHtml = renderInventoryModule(); break;
     case 'manufacturing': contentHtml = renderManufacturingView(); break;
+    case 'contracting': contentHtml = renderContractingView(); break;
+    case 'activity_settings': contentHtml = renderActivitySettingsView(); break;
     case 'hospitals': contentHtml = renderExpandedSectorView('hospitals'); break;
     case 'pharmacies': contentHtml = renderExpandedSectorView('pharmacies'); break;
     case 'shops': contentHtml = renderExpandedSectorView('shops'); break;
