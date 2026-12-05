@@ -168,6 +168,8 @@ const MODULES = [
   { id: 'tax', icon: '🏛️', ar: 'الضرائب والفوترة', en: 'Tax & VAT Reconciliation' },
   { id: 'manufacturing', icon: '🏭', ar: 'نظام التصنيع والإنتاج', en: 'Manufacturing & BOM' },
   { id: 'contracting', icon: '🏗️', ar: 'المقاولات وإدارة المشروعات', en: 'Contracting & Projects' },
+  { id: 'import_export', icon: '🚢', ar: 'الاستيراد والتصدير', en: 'Import & Export' },
+  { id: 'services', icon: '🧰', ar: 'الخدمات والاستشارات', en: 'Services & Consulting' },
   { id: 'activity_settings', icon: '🧩', ar: 'إعدادات الأنشطة والوحدات', en: 'Activities & Modules Setup' },
   { id: 'hospitals', icon: '🏥', ar: 'نظام المستشفيات والعيادات', en: 'Hospitals & Clinics' },
   { id: 'pharmacies', icon: '💊', ar: 'نظام الصيدليات', en: 'Pharmacies & Dispensary' },
@@ -6448,6 +6450,7 @@ function getCurrentUserProfile() {
 const ACTIVITY_MODULE_MAP = {
   sales: 'trade', purchases: 'trade', inventory: 'trade', partners: 'trade',
   manufacturing: 'manufacturing', contracting: 'contracting',
+  import_export: 'import_export', services: 'services',
   hospitals: 'healthcare', pharmacies: 'pharmacy', shops: 'retail', malls: 'malls'
 };
 function isActivityEnabledForModule(modId) {
@@ -9750,6 +9753,8 @@ function renderApp() {
     case 'inventory': contentHtml = renderInventoryModule(); break;
     case 'manufacturing': contentHtml = renderManufacturingView(); break;
     case 'contracting': contentHtml = renderContractingView(); break;
+    case 'import_export': contentHtml = renderCommercialDomainView('PURCHASES'); break;
+    case 'services': contentHtml = renderCommercialDomainView('SALES'); break;
     case 'activity_settings': contentHtml = renderActivitySettingsView(); break;
     case 'hospitals': contentHtml = renderExpandedSectorView('hospitals'); break;
     case 'pharmacies': contentHtml = renderExpandedSectorView('pharmacies'); break;
@@ -10327,6 +10332,25 @@ window.editCoaAccountModal = function (code) {
             <label style="display:block;font-size:0.78rem;margin-bottom:4px;">${isAr ? 'اسم الحساب بالإنجليزية:' : 'English Name:'}</label>
             <input id="edit-acc-en" class="aw-input" value="${escHtml(acc.name_en || '')}" />
           </div>
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
+            <div>
+              <label style="display:block;font-size:0.78rem;margin-bottom:4px;">${isAr ? 'نوع الحساب / التصنيف:' : 'Account Type / Category:'}</label>
+              <select id="edit-acc-category" class="aw-input">
+                <option value="ASSET" ${String(acc.category || 'ASSET').toUpperCase() === 'ASSET' ? 'selected' : ''}>${isAr ? 'أصول' : 'Assets'}</option>
+                <option value="LIABILITY" ${String(acc.category).toUpperCase() === 'LIABILITY' ? 'selected' : ''}>${isAr ? 'التزامات' : 'Liabilities'}</option>
+                <option value="EQUITY" ${String(acc.category).toUpperCase() === 'EQUITY' ? 'selected' : ''}>${isAr ? 'حقوق ملكية' : 'Equity'}</option>
+                <option value="REVENUE" ${String(acc.category).toUpperCase() === 'REVENUE' ? 'selected' : ''}>${isAr ? 'إيرادات' : 'Revenue'}</option>
+                <option value="EXPENSE" ${String(acc.category).toUpperCase() === 'EXPENSE' ? 'selected' : ''}>${isAr ? 'مصروفات' : 'Expenses'}</option>
+              </select>
+            </div>
+            <div>
+              <label style="display:block;font-size:0.78rem;margin-bottom:4px;">${isAr ? 'الرصيد الطبيعي:' : 'Normal Balance:'}</label>
+              <select id="edit-acc-normal" class="aw-input">
+                <option value="DEBIT" ${acc.normal_balance === 'DEBIT' ? 'selected' : ''}>${isAr ? 'مدين' : 'Debit'}</option>
+                <option value="CREDIT" ${acc.normal_balance === 'CREDIT' ? 'selected' : ''}>${isAr ? 'دائن' : 'Credit'}</option>
+              </select>
+            </div>
+          </div>
           <div>
             <label style="display:block;font-size:0.78rem;margin-bottom:4px;">${isAr ? 'الحساب الأب:' : 'Parent Account:'}</label>
             <select id="edit-acc-parent" class="aw-input">
@@ -10384,6 +10408,14 @@ window.submitEditCoaAccount = function (oldCode) {
     return alert(isAr ? '⛔ لا يمكن جعل الحساب تابعًا لنفسه أو لأحد فروعه.' : '⛔ Cannot set parent to self or descendant.');
   }
   const parentAcc = parentCode ? AWADENO.accounts.find((a) => String(a.code) === parentCode) : null;
+  const category = String($('edit-acc-category')?.value || prev.category || 'ASSET').toUpperCase();
+  const normalBalance = String($('edit-acc-normal')?.value || prev.normal_balance || 'DEBIT').toUpperCase();
+  if (!['ASSET','LIABILITY','EQUITY','REVENUE','EXPENSE'].includes(category)) {
+    return alert(isAr ? 'نوع الحساب غير صحيح.' : 'Invalid account category.');
+  }
+  if (parentAcc && String(parentAcc.category || '').toUpperCase() !== category) {
+    return alert(isAr ? 'نوع الحساب الفرعي يجب أن يطابق نوع الحساب الأب. غيّر نوع الحساب الأب أولاً إذا لزم الأمر.' : 'A child account must match its parent account category. Change the parent category first if needed.');
+  }
 
   AWADENO.accounts[idx] = {
     ...prev,
@@ -10391,8 +10423,8 @@ window.submitEditCoaAccount = function (oldCode) {
     name_ar,
     name_en: String($('edit-acc-en').value || '').trim() || name_ar,
     parentCode,
-    category: parentAcc ? parentAcc.category : prev.category,
-    normal_balance: parentAcc ? parentAcc.normal_balance : prev.normal_balance,
+    category,
+    normal_balance: normalBalance,
     linkedWarehouseId: $('edit-acc-wh').value || '',
     linkedCostCenterId: $('edit-acc-cc').value || '',
     acceptsCostCenter: $('edit-acc-cc-accept') ? Boolean($('edit-acc-cc-accept').checked) : (prev.acceptsCostCenter !== false),
